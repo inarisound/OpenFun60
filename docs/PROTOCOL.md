@@ -101,6 +101,23 @@ An answer takes roughly 9-14 ms, up to about 200 ms if the keyboard was dozing. 
 
 `05 01 n` profile n is now active. `05 0F 1` / `05 0F 0` storing started / finished.
 
+## Related models
+
+From reading the original driver, not tested. These IDs use the same protocol class as 2307, with their own key table:
+
+- **2387** (FUN60 Ultra, other version), **2306** (FUN60 MAX), **2463** (FUN60 PRO): identical to 2307 except for the bottom-right keys, which sit one column (6) further on:
+
+| Key | 2307 | 2387, 2306, 2463 |
+|---|---|---|
+| Right Alt | 59 | 65 |
+| Fn | 65 | 71 |
+| Menu | 71 | 77 |
+| Right Ctrl | 77 | 83 |
+
+- **2542** (FUN75) and **2247** (M1 V5 HE): larger layouts with different tables.
+
+Firmware quirks, factory values and supported features may differ. Start with reads only.
+
 ## Traps
 
 - **Writing keys to an inactive profile** first copies the active profile over it. Switch, wait until the keyboard confirms, then write.

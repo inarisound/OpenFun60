@@ -32,7 +32,7 @@ namespace OpenFun60 {
     public bool DongleOnly; bool windowActive;
     public bool WindowActive { get { return windowActive; } set { if (windowActive == value) return; windowActive = value; Pace(); if (value) Poll(); } }
     /// <summary>
-    /// How often to look by itself. Plugging in, profile switches and changes by Claude are reported to us, so in the background this is
+    /// How often to look by itself. Plugging in, profile switches and changes by an AI agent are reported to us, so in the background this is
     /// only a safety net and the battery reading. Full speed is kept for when somebody is looking.
     /// </summary>
     void Pace() {
@@ -104,7 +104,7 @@ namespace OpenFun60 {
         for (int i = 0; i < merged.Length; i++) if (mine[i] != old[i]) merged[i] = mine[i];
         Dev[k] = (byte[])now.Clone(); Edit[k] = merged; Lost.Remove(k);
       }
-      Known = n; if (cfg.LockProfile < 0) Active = act; Edit = Edit.Clone(); Info = "Updated: Claude changed the keyboard's settings."; Changed();
+      Known = n; if (cfg.LockProfile < 0) Active = act; Edit = Edit.Clone(); Info = "Updated: an AI agent changed the keyboard's settings."; Changed();
     }
 
     async void Poll() {

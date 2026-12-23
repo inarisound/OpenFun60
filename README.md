@@ -2,7 +2,7 @@
 
 **Provided to you with love from inarisound ❤️**
 
-A small, offline alternative to the MonsGeek driver for the **MonsGeek FUN60 Ultra** magnetic keyboard on Windows: remap keys, record macros, set RGB lighting, actuation and Rapid Trigger. It comes with an MCP server, so Claude can set up the keyboard for you.
+A small, offline alternative to the MonsGeek driver for the **MonsGeek FUN60 Ultra** magnetic keyboard on Windows: remap keys, record macros, set RGB lighting, actuation and Rapid Trigger. You can do everything in the app. If you use an AI agent, the included MCP server lets it set up the keyboard for you.
 
 No account, no installer, no background service, no network access. Two small exe files.
 
@@ -10,7 +10,7 @@ No account, no installer, no background service, no network access. Two small ex
 
 *All pictures show the demo mode with a simulated keyboard.*
 
-> **Unofficial.** Not made or endorsed by MonsGeek. Developed and tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. It refuses to write to any other model. Use it at your own risk.
+> **Unofficial.** Not made or endorsed by MonsGeek. Tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. As a precaution it doesn't write to other models yet, see [Other models](#other-models). Use it at your own risk.
 
 ## Why
 
@@ -63,11 +63,30 @@ Settings live in the keyboard. The app doesn't have to run for them to work.
 
 `OpenFun60.exe --fake` starts a demo with a simulated keyboard.
 
-## Let Claude do it (MCP)
+## Let an AI agent do it (optional)
 
-`OpenFun60.Mcp.exe` is a local [MCP](https://modelcontextprotocol.io) server. For Claude Code:
+**You don't need an AI subscription.** The app does everything on its own. This part is only for people who already use an AI agent.
+
+`OpenFun60.Mcp.exe` is a standard local [MCP](https://modelcontextprotocol.io) server (stdio). It isn't tied to Claude: any agent that supports local MCP servers should work, including ones that run local models. It has been tested with Claude Code and with the official MCP Python SDK.
+
+Many programs (for example Cursor, Claude Desktop, Gemini CLI and LM Studio) use this format in their MCP settings:
+
+    {
+      "mcpServers": {
+        "openfun60": { "command": "C:\\path\\to\\OpenFun60.Mcp.exe" }
+      }
+    }
+
+Claude Code:
 
     claude mcp add openfun60 -- "C:\path\to\OpenFun60.Mcp.exe"
+
+Codex, in `config.toml`:
+
+    [mcp_servers.openfun60]
+    command = 'C:\path\to\OpenFun60.Mcp.exe'
+
+For other programs, check their documentation for adding a local (stdio) MCP server.
 
 Then ask for things like:
 
@@ -75,7 +94,7 @@ Then ask for things like:
 - "Copy profile 1 to profile 3 and make it a gaming profile with Rapid Trigger."
 - "Show me what's on profile 2."
 
-For the first one, this is what the server reports back to Claude (from the simulated keyboard):
+For the first one, this is what the server reports back to the agent (from the simulated keyboard):
 
     Saved to the keyboard and checked:
     - Profile 2, Caps: tap-hold: tap = Caps Lock, hold = Fn after 200 ms (was normal)
@@ -107,7 +126,10 @@ Most likely the profile was switched by accident with Fn+G, H, J or K. Press Fn+
 On the FUN60 Ultra, yes, for everything listed above. It needs no login. Firmware updates still need the original driver.
 
 **Does it work with other MonsGeek or Akko keyboards?**
-No, only with the FUN60 Ultra (device ID 2307). See [Related projects](#related-projects) for others.
+Not yet, but some are very close. See [Other models](#other-models).
+
+**Do I need Claude or another AI for this?**
+No. The app works completely by itself. The MCP server is an optional extra and works with other agents too.
 
 **Does it work on Linux or macOS?**
 No, Windows only.
@@ -127,7 +149,18 @@ Not part of this project and not tested by it:
 
 ## Other models
 
-Related keyboards probably use a similar protocol, but slot numbers, tables and key positions differ. Please don't just remove the model check. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes everything that was worked out, as a starting point.
+OpenFun60 checks the device ID and only writes to the FUN60 Ultra with ID 2307. That is a precaution, not a proven limit: wrong key numbers or tables could mess up someone's settings, and only this one keyboard was available for testing.
+
+The original driver covers many keyboards. Reading its code shows that these use the same driver code as the tested one:
+
+| Model | Device ID | Differences found |
+|---|---|---|
+| FUN60 Ultra (other version) | 2387 | key numbers of the five bottom-right positions |
+| FUN60 MAX | 2306 | the same |
+| FUN60 PRO | 2463 | the same |
+| FUN75, M1 V5 HE | 2542, 2247 | different key layout |
+
+They are good candidates, but **nobody has tested them with OpenFun60**. If you have one and want to help, please open an issue with your model and firmware version. Please don't just remove the check. [docs/PROTOCOL.md](docs/PROTOCOL.md) has the details.
 
 Firmware flashing is deliberately left out: a failed flash could leave the keyboard unusable.
 

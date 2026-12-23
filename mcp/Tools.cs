@@ -9,6 +9,12 @@ namespace OpenFun60 {
   using Obj = Dictionary<string, object>;
 
   sealed class Tools {
+    /// <summary>Which program is asking, as it introduced itself. Used to label backups.</summary>
+    public static string Agent = "AI agent";
+    public static void SetAgent(string name) {
+      string n = Regex.Replace(name ?? "", @"[^\w .-]", "").Trim(' ', '.'); if (n.Length > 24) n = n.Substring(0, 24).Trim();
+      Agent = n == "" ? "AI agent" : n.StartsWith("claude", StringComparison.OrdinalIgnoreCase) ? "Claude" : n;
+    }
     readonly bool fake; FakeTransport fakeKb;
     public Tools(bool fake) { this.fake = fake; }
 
@@ -138,7 +144,7 @@ namespace OpenFun60 {
       if (from.StartsWith("profile ")) { if (!int.TryParse(from.Substring(8), out src) || src < 1 || src > 4) throw new ArgumentException("start_from must be current, factory or profile 1 to profile 4."); src--; } else if (from != "current" && from != "factory") throw new ArgumentException("start_from must be current, factory or profile 1 to profile 4.");
       var keys = a.Map("keys"); var fn = a.Map("fn_keys"); string sys = a.Str("fn_system"); if (sys != null && sys != "windows" && sys != "mac") throw new ArgumentException("fn_system must be windows or mac."); var travel = a.List("travel"); var modes = a.List("modes"); a.Done();
       var items = ProfileItems(p).Concat(fn.Count > 0 ? SharedItems.Where(x => x.StartsWith("fn_")) : new string[0]).Concat(new[] { "kbopt" }); if (src >= 0 && src != p) items = items.Concat(ProfileItems(src));
-      string result = Change(items.ToList(), preview, "By Claude, profile " + (p + 1), (k, e) => {
+      string result = Change(items.ToList(), preview, "By " + Agent + ", profile " + (p + 1), (k, e) => {
         if (from == "factory") Edit.FactoryProfile(e, p); else if (src >= 0 && src != p) Edit.CopyProfile(e, src, p);
         var values = new List<uint>(); var seen = new HashSet<int>(); Func<object, string, string> txt = (v, w) => v as string ?? throw new ArgumentException("The action for " + w + " must be text.");
         foreach (var x in keys) { int i = Names.Key(x.Key); if (!seen.Add(i)) throw new ArgumentException("Key " + Edit.KeyName(i) + " is listed twice."); uint v = Names.Action(txt(x.Value, x.Key), KeyValue.Factory(i)); Edit.SetMode(e, p, i, 0); e.SetKey(Snap.Keys(p, 0), i, v); values.Add(v); }
@@ -188,7 +194,7 @@ namespace OpenFun60 {
         if (d == "press" || d == "release") ev.Add(new MacroEvent(codes[0], d == "press", w)); else if (d == "tap") { foreach (int c in codes) ev.Add(new MacroEvent(c, true, 10)); for (int i = codes.Count - 1; i >= 0; i--) ev.Add(new MacroEvent(codes[i], false, i == 0 ? w : 5)); } else throw new ArgumentException("\"do\" must be tap, press or release.");
       }
       var down = new HashSet<int>(); foreach (var x in ev) if (x.Down) down.Add(x.Hid); else down.Remove(x.Hid); if (down.Count > 0) throw new ArgumentException("The macro never releases: " + string.Join(", ", down.Select(h => KeyValue.Hid[h])) + ". Add release steps.");
-      int slot = Macros.Slots[n]; return Change(new[] { Snap.Macro(slot), Snap.Macro(slot / 2) }, preview, "By Claude, macro " + (n + 1), (k, e) => { Edit.SetMacro(e, n, rep, ev); return ""; });
+      int slot = Macros.Slots[n]; return Change(new[] { Snap.Macro(slot), Snap.Macro(slot / 2) }, preview, "By " + Agent + ", macro " + (n + 1), (k, e) => { Edit.SetMacro(e, n, rep, ev); return ""; });
     }
 
     static byte[] Color(string s) { var m = Regex.Match(s ?? "", "^#?([0-9a-fA-F]{6})$"); if (!m.Success) throw new ArgumentException("\"" + s + "\" isn't a colour. Use #RRGGBB."); return Snap.Unhex(m.Groups[1].Value); }
@@ -196,7 +202,7 @@ namespace OpenFun60 {
       bool preview = a.Bool("preview"); string fx = a.Str("effect"), dir = a.Str("direction"); int f = fx == null ? -1 : Array.FindIndex(Edit.Effects, x => x.Equals(fx, StringComparison.OrdinalIgnoreCase)); if (fx != null && f < 0) throw new ArgumentException("Unknown effect \"" + fx + "\". Effects: " + string.Join(", ", Edit.Effects));
       int br = a.Has("brightness") ? a.Int("brightness", 0, 4) : -1, sp = a.Has("speed") ? a.Int("speed", 0, 4) : -1; byte[] col = a.Has("color") ? Color(a.Str("color")) : null; bool hasRb = a.Has("rainbow"), rb = a.Bool("rainbow"); var kc = a.Map("key_colors"); bool hasOn = a.Has("lights_on"), on = a.Bool("lights_on"); a.Done();
       if (kc.Count > 0) { if (f >= 0 && f != 13) throw new ArgumentException("key_colors only works with the effect \"" + Edit.Effects[13] + "\"."); f = 13; } if (col != null && rb) throw new ArgumentException("Give a colour or rainbow, not both.");
-      return Change(new[] { "led", "pic", "ledon" }, preview, "By Claude, lighting", (k, e) => {
+      return Change(new[] { "led", "pic", "ledon" }, preview, "By " + Agent + ", lighting", (k, e) => {
         if (hasOn) e["ledon"][0] = (byte)(on ? 0 : 1); else if (f > 0 || br > 0 || col != null || rb) e["ledon"][0] = 0;
         var l = e["led"]; if (f >= 0) Edit.SetEffect(e, f); if (br >= 0) l[2] = (byte)br; if (sp >= 0) l[1] = (byte)(4 - sp);
         if ((col != null || hasRb) && l[0] == 13) throw new ArgumentException("The per-key effect takes its colours from key_colors."); if (col != null) { l[3] = (byte)(l[3] & 0xF0 | 8); col.CopyTo(l, 4); } if (hasRb) l[3] = (byte)(l[3] & 0xF0 | (rb ? 7 : 8));
@@ -209,13 +215,13 @@ namespace OpenFun60 {
     string SetOptions(Args a) {
       bool preview = a.Bool("preview"); string sys = a.Str("system"); if (sys != null && sys != "windows" && sys != "mac") throw new ArgumentException("system must be windows or mac."); int st = a.Has("rt_stability_percent") ? a.Int("rt_stability_percent", 0, 100) : -1; if (st >= 0 && st % 25 != 0) throw new ArgumentException("rt_stability_percent must be 0, 25, 50, 75 or 100.");
       int db = a.Has("debounce") ? a.Int("debounce", 0, 10) : -1, lb = a.Has("low_battery_percent") ? a.Int("low_battery_percent", 5, 50) : -1; string[] sl = { "lights_off_minutes_bluetooth", "lights_off_minutes_24ghz", "deep_sleep_minutes_bluetooth", "deep_sleep_minutes_24ghz" }; var mins = sl.Select(n => a.Has(n) ? a.Num(n, 0, 1000) : -1).ToArray(); a.Done();
-      return Change(new[] { "kbopt", "debounce", "lowbatt", "sleep" }, preview, "By Claude, options", (k, e) => { if (sys != null) e["kbopt"][0] = (byte)(sys == "mac" ? 1 : 0); if (st >= 0) e["kbopt"][3] = (byte)(st / 25); if (db >= 0) e["debounce"][0] = (byte)db; if (lb >= 0) e["lowbatt"][0] = (byte)lb; for (int i = 0; i < 4; i++) if (mins[i] >= 0) Array.Copy(BitConverter.GetBytes((ushort)Math.Round(mins[i] * 60)), 0, e["sleep"], 2 * i, 2); return ""; });
+      return Change(new[] { "kbopt", "debounce", "lowbatt", "sleep" }, preview, "By " + Agent + ", options", (k, e) => { if (sys != null) e["kbopt"][0] = (byte)(sys == "mac" ? 1 : 0); if (st >= 0) e["kbopt"][3] = (byte)(st / 25); if (db >= 0) e["debounce"][0] = (byte)db; if (lb >= 0) e["lowbatt"][0] = (byte)lb; for (int i = 0; i < 4; i++) if (mins[i] >= 0) Array.Copy(BitConverter.GetBytes((ushort)Math.Round(mins[i] * 60)), 0, e["sleep"], 2 * i, 2); return ""; });
     }
 
     string Restore(Args a) {
       string name = a.Str("name", ""); bool preview = a.Bool("preview"); int p = a.Has("profile") ? a.Profile() : -1; a.Done(); if (name.EndsWith(".json")) name = name.Substring(0, name.Length - 5);
       string file = Store.Backups().FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == name); if (file == null) throw new ArgumentException("No backup called \"" + name + "\". Use a name from list_backups."); var b = Snap.Load(file); var items = b.D.Keys.Where(x => x != "profile" && !x.StartsWith("#")).ToList(); if (p >= 0) items = items.Intersect(ProfileItems(p)).ToList(); if (items.Count == 0) throw new ArgumentException("This backup has nothing for that profile.");
-      return Use(k => { Snap all = null; if (!preview) { Known(k); all = k.ReadAll(true, null, Store.Load()); Store.Backup(all, "Before restore"); } return Change(items, preview, "Restored by Claude", (kb, e) => { foreach (var x in items) if (e.Has(x)) e[x] = (byte[])b[x].Clone(); return p >= 0 && !items.Contains(Snap.Mag(p, 0)) ? "\n\nNote: this backup has no travel settings for that profile, so those were left alone." : ""; }, all); });
+      return Use(k => { Snap all = null; if (!preview) { Known(k); all = k.ReadAll(true, null, Store.Load()); Store.Backup(all, "Before restore"); } return Change(items, preview, "Restored by " + Agent, (kb, e) => { foreach (var x in items) if (e.Has(x)) e[x] = (byte[])b[x].Clone(); return p >= 0 && !items.Contains(Snap.Mag(p, 0)) ? "\n\nNote: this backup has no travel settings for that profile, so those were left alone." : ""; }, all); });
     }
   }
 }

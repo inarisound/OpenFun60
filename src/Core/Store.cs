@@ -28,7 +28,7 @@ namespace OpenFun60 {
       string b = Path.Combine(BackupDir, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + label), f = b + ".json"; for (int n = 2; File.Exists(f); n++) f = b + " (" + n + ").json";
       s.Save(f);
       // Only the routine ones are thinned out; named backups stay.
-      foreach (var kind in new[] { "Automatic", "By Claude" }) foreach (var old in Backups().Where(x => Label(x).StartsWith(kind)).Skip(40)) try { File.Delete(old); } catch (IOException) { }
+      foreach (var kind in new[] { "Automatic", "By " }) foreach (var old in Backups().Where(x => Label(x).StartsWith(kind)).Skip(40)) try { File.Delete(old); } catch (IOException) { }
       return f;
     }
     static string Label(string path) { var n = Path.GetFileNameWithoutExtension(path); return n.Length > 20 ? n.Substring(20) : n; }
