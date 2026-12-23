@@ -26,7 +26,7 @@ namespace OpenFun60 {
       if (!first) { show.Set(); Shutdown(); return; }
       quit.Reset(); ThreadPool.RegisterWaitForSingleObject(quit, (o, t) => Dispatcher.BeginInvoke((Action)Quit), null, -1, false);
       DispatcherUnhandledException += (o, x) => { x.Handled = true; if (s != null) { s.Error = "Something went wrong in the app: " + x.Exception.Message; if (win != null) win.Refresh(); } };
-      Store.Init(fake); Labels.Load(); ProfileNames.Load(); cfg = Settings.Load(); s = new Session(cfg, fake);
+      Store.Init(fake); Labels.Load(); ProfileNames.Load(); cfg = Settings.Load(); s = new Session(cfg, fake); int mi = Array.IndexOf(e.Args, "--model"), id; if (fake && mi >= 0 && mi + 1 < e.Args.Length && int.TryParse(e.Args[mi + 1], out id)) s.FakeKb = new FakeTransport(id);
       live = new LiveLight(b => { var k = s.Kb; if (k == null || s.Busy) return; try { if (b.Length == 3) k.ScreenColor(b[0], b[1], b[2]); else k.AudioBands(b); } catch (DeviceException) { } });
       s.Changed += () => { var d = s.Dev; int fx = s.Connected && !s.Busy && d.Has("led") ? d["led"][0] : s.Busy ? -1 : 0; if (fx >= 0) { int was = live.Mode; live.Set(fx == 21 ? 1 : fx == 20 || fx == 22 ? 2 : 0); if (was != live.Mode) Background(win == null || !win.IsActive); } if (tray != null) tray.Text = !s.Connected ? "OpenFun60: keyboard not connected" : "OpenFun60: " + ProfileNames.Say(s.Active) + (s.Percent >= 0 ? ", battery " + s.Percent + "%" + (s.Charging == 1 ? " (charging)" : "") : ""); };
       if (shot >= 0) { Shots.Run(s, cfg, e.Args[shot + 1]); return; }

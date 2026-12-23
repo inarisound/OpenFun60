@@ -10,11 +10,13 @@ No account, no installer, no background service, no network access. Two small ex
 
 *All pictures show the demo mode with a simulated keyboard.*
 
-> **Unofficial.** Not made or endorsed by MonsGeek. Tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. As a precaution it doesn't write to other models yet, see [Other models](#other-models). Use it at your own risk.
+> **Unofficial.** Not made or endorsed by MonsGeek. Tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. Support for other FUN60 versions is experimental, see [Other models](#other-models). Use it at your own risk.
 
 ## Why
 
-Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out how it talks to the PC turned up several reasons:
+**To debloat it.** The original driver ran five processes with about 325 MB of memory in total, and wants a login for some features. OpenFun60 is one process: about 60 MB with its window open, 4-10 MB in the tray, and nothing at all if you close it, because the settings live in the keyboard. (Measured on one PC, with driver version 500.1.101.)
+
+**To stop losing settings.** Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out how it talks to the PC turned up several reasons:
 
 - **Fn+G/H/J/K switches between the four profiles.** One slip, and all your shortcuts appear to be gone.
 - **Writing to a profile that isn't active overwrites it** with the active one. That is a firmware bug.
@@ -22,6 +24,12 @@ Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out 
 - **Settings sent too quickly are dropped** while the keyboard is still storing the previous ones.
 
 OpenFun60 works around all of these, reads every change back from the keyboard to check it, and keeps backups.
+
+## A working starting point
+
+It works as it is, and it is also meant as a base to build on. The keyboard's protocol is written down in [docs/PROTOCOL.md](docs/PROTOCOL.md), so nobody has to work it out again. Take the code, change what you like, and add your own keyboard or features.
+
+If you use an AI agent for that, whichever one, start it in this folder: [AGENTS.md](AGENTS.md) tells it how the project is built, how to test without a keyboard, and which commands it must never send.
 
 ## See which key is which
 
@@ -126,7 +134,7 @@ Most likely the profile was switched by accident with Fn+G, H, J or K. Press Fn+
 On the FUN60 Ultra, yes, for everything listed above. It needs no login. Firmware updates still need the original driver.
 
 **Does it work with other MonsGeek or Akko keyboards?**
-Not yet, but some are very close. See [Other models](#other-models).
+Other versions of the FUN60 Ultra, the FUN60 MAX and the FUN60 PRO have experimental support. See [Other models](#other-models).
 
 **Do I need Claude or another AI for this?**
 No. The app works completely by itself. The MCP server is an optional extra and works with other agents too.
@@ -149,18 +157,24 @@ Not part of this project and not tested by it:
 
 ## Other models
 
-OpenFun60 checks the device ID and only writes to the FUN60 Ultra with ID 2307. That is a precaution, not a proven limit: wrong key numbers or tables could mess up someone's settings, and only this one keyboard was available for testing.
-
-The original driver covers many keyboards. Reading its code shows that these use the same driver code as the tested one:
-
-| Model | Device ID | Differences found |
+| Model | Device ID | Status |
 |---|---|---|
-| FUN60 Ultra (other version) | 2387 | key numbers of the five bottom-right positions |
-| FUN60 MAX | 2306 | the same |
-| FUN60 PRO | 2463 | the same |
-| FUN75, M1 V5 HE | 2542, 2247 | different key layout |
+| FUN60 Ultra | 2307 | Tested |
+| FUN60 Ultra, other versions | 2352, 2387 | Experimental, **untested** |
+| FUN60 MAX | 2306 | Experimental, **untested** |
+| FUN60 PRO | 2305, 2463 | Experimental, **untested** |
 
-They are good candidates, but **nobody has tested them with OpenFun60**. If you have one and want to help, please open an issue with your model and firmware version. Please don't just remove the check. [docs/PROTOCOL.md](docs/PROTOCOL.md) has the details.
+According to the original driver, the experimental ones use the same commands, units and limits. On some of them the bottom-right keys have other numbers, which OpenFun60 takes into account. No one has tried it on a real one yet.
+
+To be careful with them, OpenFun60
+
+- only reads at first. The owner has to click **Allow changes** in the app; an AI agent can't do that.
+- makes a full backup before the first change, and checks every change as usual.
+- keeps macros and calibration switched off.
+
+If you have one, please open an issue and tell us how it went, with the model and firmware version shown at the bottom of the window. Every other keyboard is refused.
+
+The FUN75 and M1 V5 HE also use this protocol, but have different key layouts. [docs/PROTOCOL.md](docs/PROTOCOL.md) has the details for adding them.
 
 Firmware flashing is deliberately left out: a failed flash could leave the keyboard unusable.
 

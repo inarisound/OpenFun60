@@ -19,7 +19,8 @@ namespace OpenFun60 {
 
   /// <summary>Talks to the keyboard's vendor HID collection directly. No driver, service or helper process.</summary>
   public sealed class HidTransport : ITransport {
-    const string Wired = "vid_3151&pid_5030", Dongle = "vid_3151&pid_502b";
+    static readonly string[] Wired = { "vid_3151&pid_5030", "vid_3151&pid_5029", "vid_3151&pid_502f" };
+    const string Dongle = "vid_3151&pid_502b";
     public bool Simulated { get { return false; } }
     public event Action<byte[]> Event;
     readonly SafeFileHandle cfg;
@@ -67,11 +68,11 @@ namespace OpenFun60 {
     /// <summary>True after Open() found the dongle but no answering keyboard behind it.</summary>
     public static bool DongleOnly { get; private set; }
     public static bool DonglePresent() { return Paths().Any(p => p.IndexOf(Dongle, StringComparison.OrdinalIgnoreCase) >= 0); }
-    public static bool CablePresent() { return Paths().Any(p => p.IndexOf(Wired, StringComparison.OrdinalIgnoreCase) >= 0); }
+    public static bool CablePresent() { return Paths().Any(p => Wired.Any(w => p.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)); }
 
     /// <summary>The cable if connected, else the 2.4 GHz dongle. Null when the keyboard can't be reached.</summary>
     public static ITransport Open() {
-      DongleOnly = false; var t = Open(Wired); if (t != null) return t;
+      DongleOnly = false; HidTransport t; foreach (var w in Wired) if ((t = Open(w)) != null) return t;
       t = Open(Dongle); if (t == null) return null;
       var d = new DongleTransport(t);
       try { if (Keyboard.Alone(d.Reachable)) return d; } catch (DeviceException) { }

@@ -57,8 +57,15 @@ namespace OpenFun60 {
       if (a == 10) return "Fn function " + b; if (a == 13) return "Light function " + b + "." + c;
       return "Special " + a + "." + b + "." + c + "." + d;
     }
+    /// <summary>Moves everything that depends on key numbers to the connected model.</summary>
+    public static void Rebuild() {
+      ByIndex.Clear(); for (int n = 0; n < Layout.Count; n++) { Layout[n].Index = Model.Current.Move((int)LayoutData.Keys[n][0]); ByIndex[Layout[n].Index] = Layout[n]; }
+      FactoryMap = Model.Current.Arrange(LayoutData.FactoryKeys);
+    }
+    /// <summary>Factory action of Fn + key, for Windows (0) or Mac (1).</summary>
+    public static uint FactoryFn(int system, int idx) { return BitConverter.ToUInt32(Model.Current.Arrange(system == 0 ? LayoutData.FnWin : LayoutData.FnMac), idx * 4); }
     public static uint Factory(int idx) { return BitConverter.ToUInt32(FactoryMap, idx * 4); }
-    public static readonly byte[] FactoryMap = Snap.Unhex(LayoutData.FactoryKeys);
+    public static byte[] FactoryMap = Model.Current.Arrange(LayoutData.FactoryKeys);
   }
 
   public class MacroEvent {

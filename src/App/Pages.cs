@@ -18,7 +18,7 @@ namespace OpenFun60 {
 
     FrameworkElement KeysPage() {
       int i = Sel; var k = KeyValue.ByIndex[i]; uint cur = s.Edit.GetKey(Map, i), dev = s.Dev.GetKey(Map, i);
-      uint def = layer == 0 ? KeyValue.Factory(i) : BitConverter.ToUInt32(Snap.Unhex(layer == 1 ? LayoutData.FnWin : LayoutData.FnMac), i * 4);
+      uint def = layer == 0 ? KeyValue.Factory(i) : KeyValue.FactoryFn(layer - 1, i);
       var left = V(T(layer == 0 ? "Selected key" : "Fn + key", 12, true), M(T(Labels.Spoken(i), 26), 0, 0, 0, 4), T(cur == 0 && layer > 0 ? "Does nothing" : "Does: " + KeyValue.Name(cur), 14), cur != dev ? T("On the keyboard now: " + KeyValue.Name(dev), 12, true) : null,
         M(Btn("Default (" + (def == 0 ? "nothing" : KeyValue.Name(def)) + ")", () => Assign(def)), 0, 14, 0, 6), Btn("Disable this key", () => Assign(0)));
       if (layer == 0 && s.Edit[Mg(7)][i] != 0 && (s.Edit[Mg(7)][i] & 127) != 0) left.Children.Add(M(T("This key has a special mode on the Performance page, which uses its own actions.", 12, true), 0, 10, 0, 0));
@@ -202,6 +202,7 @@ namespace OpenFun60 {
       s.Error = null; Touch();
     }
     FrameworkElement MacroPage() {
+      if (!Model.Current.Tested) return Cols(new[] { 1.0 }, V(Head("Macros"), T("Not available on the " + Model.Current + " yet. Storing macros depends on a firmware quirk that has only been checked on one model.", 13, true)));
       int rep; var ev = Macros.Decode(s.Edit[Snap.Macro(Macros.Slots[macroSel])], out rep); int repeat = rep;
       var left = new ListBox { Height = 400 }; for (int n = 0; n < Macros.Slots.Length; n++) { int r; var e0 = Macros.Decode(s.Edit[Snap.Macro(Macros.Slots[n])], out r); left.Items.Add("Macro " + (n + 1) + (e0.Count == 0 ? "  (empty)" : "  " + Preview(e0))); }
       left.SelectedIndex = macroSel; left.SelectionChanged += (o, e) => { if (left.SelectedIndex >= 0) { StopRecording(); macroSel = left.SelectedIndex; Dispatcher.BeginInvoke((Action)Build); } };
@@ -263,7 +264,7 @@ namespace OpenFun60 {
     FrameworkElement BackupPage() {
       var files = Store.Backups(); var list = new ListBox { Height = 400 }; foreach (var f in files) { string n = Path.GetFileNameWithoutExtension(f); list.Items.Add(n.Length > 19 && n[10] == ' ' ? n.Substring(0, 10) + "  " + n.Substring(11, 8).Replace('-', ':') + "   " + n.Substring(20) : n); }
       var info = T("Select a backup to see what restoring it would change.", 13, true); Snap chosen = null; Button go = null;
-      Action<string> load = f => { try { chosen = Snap.Load(f); var d = chosen.Diff(s.Dev); info.Text = d.Count == 0 ? "Same as the keyboard's current settings." : "Restoring would change: " + string.Join(", ", d.Select(Snap.Friendly).Distinct()) + "."; go.IsEnabled = d.Count > 0; } catch (Exception ex) { chosen = null; go.IsEnabled = false; info.Text = "Can't read this file: " + ex.Message; } };
+      Action<string> load = f => { try { chosen = Snap.Load(f); if (chosen.ModelId != s.Kb.Id) throw new InvalidDataException("it is from a different keyboard model."); var d = chosen.Diff(s.Dev); info.Text = d.Count == 0 ? "Same as the keyboard's current settings." : "Restoring would change: " + string.Join(", ", d.Select(Snap.Friendly).Distinct()) + "."; go.IsEnabled = d.Count > 0; } catch (Exception ex) { chosen = null; go.IsEnabled = false; info.Text = "Can't read this file: " + ex.Message; } };
       go = Btn("Restore this backup", async () => { if (chosen == null) return; if (s.Pending.Count > 0 && MessageBox.Show(this, "Unsaved changes will be discarded. Continue?", "Restore", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return; await s.Restore(chosen); }, true); go.IsEnabled = false;
       list.SelectionChanged += (o, e) => { if (list.SelectedIndex >= 0) load(files[list.SelectedIndex]); };
       var import = Btn("Open a backup file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Backups (*.json)|*.json" }; if (d.ShowDialog(this) == true) { list.SelectedIndex = -1; load(d.FileName); } });

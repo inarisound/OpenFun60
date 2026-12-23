@@ -115,8 +115,10 @@ namespace OpenFun60 {
   public static class Names {
     static readonly Dictionary<string, int> Codes = new Dictionary<string, int>(), Keys = new Dictionary<string, int>();
     static string N(string s) { s = s.Trim().ToLowerInvariant(); return s.Length == 1 ? s : s.Replace(" ", "").Replace("_", ""); }
+    /// <summary>Names are stored with the tested model's key numbers and moved to the connected one.</summary>
+    static bool Known(string s, out int i) { bool ok = Keys.TryGetValue(N(s), out i); if (ok) i = Model.Current.Move(i); return ok; }
     static Names() {
-      foreach (var h in KeyValue.Hid) Codes[N(h.Value)] = h.Key; foreach (var k in KeyValue.Layout) Keys[N(k.Name)] = k.Index;
+      foreach (var h in KeyValue.Hid) Codes[N(h.Value)] = h.Key; foreach (var k in LayoutData.Keys) Keys[N((string)k[1])] = (int)k[0];
       foreach (var a in "control=ctrl,lctrl=ctrl,leftctrl=ctrl,lshift=shift,leftshift=shift,lalt=alt,leftalt=alt,option=alt,windows=win,lwin=win,leftwin=win,cmd=win,command=win,super=win,rctrl=rightctrl,rshift=rightshift,ralt=rightalt,altgr=rightalt,rwin=rightwin,escape=esc,return=enter,del=delete,ins=insert,pgup=pageup,pgdn=pagedown,pagedn=pagedown,bksp=backspace,caps=capslock,spacebar=space,prtsc=printscreen,printscrn=printscreen,rightarrow=right,leftarrow=left,uparrow=up,downarrow=down,application=menu,minus=-,equals=equal,plus==,comma=\u002c,backtick=`,grave=`,backslash=\\,slash=/,semicolon=;,quote=',period=.,dot=.".Split(',')) { int c = a.IndexOf('='); if (c < 1) continue; int v; if (Codes.TryGetValue(a.Substring(c + 1), out v)) Codes[a.Substring(0, c)] = v; }
       Codes["comma"] = 54; Codes["equal"] = Codes["equals"] = 46;
       foreach (var a in "capslock=caps,escape=esc,return=enter,bksp=backspace,spacebar=space,rightshift=rshift,rightalt=ralt,altgr=ralt,rightctrl=rctrl,rightcontrol=rctrl,leftshift=shift,lshift=shift,leftctrl=ctrl,lctrl=ctrl,control=ctrl,leftalt=alt,lalt=alt,leftwin=win,lwin=win,windows=win,application=menu,app=menu,rightfn=fn,minus=-,backslash=\\,slash=/,semicolon=;,quote=',period=.,dot=.".Split(',')) { int c = a.IndexOf('='); Keys[a.Substring(0, c)] = Keys[a.Substring(c + 1)]; }
@@ -124,11 +126,11 @@ namespace OpenFun60 {
     }
     /// <summary>A key on this keyboard, by its printed name.</summary>
     public static int Key(string s) {
-      int i; bool known = Keys.TryGetValue(N(s), out i); var printed = Labels.Find(s);
+      int i; bool known = Known(s, out i); var printed = Labels.Find(s);
       // "fn" may be printed on one key while another one is called Fn here. Guessing could change the wrong key.
       if (printed.Count == 1 && (!known || printed[0] == i)) return printed[0];
       if (printed.Count > 0) { var all = printed.ToList(); if (known && !all.Contains(i)) all.Add(i); throw new ArgumentException("\"" + s + "\" could mean more than one key: " + string.Join(" or ", all.Select(x => "\"" + KeyValue.ByIndex[x].Name + " key\" (printed " + Labels.Spoken(x) + ")")) + ". Use exactly one of the quoted names. Nothing was changed."); }
-      if (known) return i; if (N(s).EndsWith("key") && Keys.TryGetValue(N(s.Trim().Substring(0, s.Trim().Length - 3)), out i)) return i; throw new ArgumentException("There is no key called \"" + s + "\" on this keyboard. Keys: " + string.Join(" ", KeyValue.Layout.Select(k => k.Name))); }
+      if (known) return i; if (N(s).EndsWith("key") && Known(s.Trim().Substring(0, s.Trim().Length - 3), out i)) return i; throw new ArgumentException("There is no key called \"" + s + "\" on this keyboard. Keys: " + string.Join(" ", KeyValue.Layout.Select(k => k.Name))); }
     public static List<int> KeyGroup(string s) {
       switch (N(s)) { case "all": return KeyValue.Layout.Select(k => k.Index).ToList(); case "wasd": return "WASD".Select(c => Key(c.ToString())).ToList(); case "letters": return KeyValue.Layout.Where(k => k.Name.Length == 1 && char.IsLetter(k.Name[0])).Select(k => k.Index).ToList(); case "numbers": return KeyValue.Layout.Where(k => k.Name.Length == 1 && char.IsDigit(k.Name[0])).Select(k => k.Index).ToList(); }
       return new List<int> { Key(s) };

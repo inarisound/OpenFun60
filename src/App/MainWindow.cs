@@ -85,18 +85,24 @@ namespace OpenFun60 {
     public void Refresh() {
       bool on = s.Connected; work.Visibility = on ? Visibility.Visible : Visibility.Collapsed; empty.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
       empty.Text = s.Busy ? s.BusyText + "…" : s.Kb != null ? "This keyboard isn't supported." : (s.DongleOnly ? "The dongle is here, but the keyboard doesn't answer.\n\nPress a key to wake it, or connect the USB-C cable." : "Connect the keyboard with its USB-C cable or its 2.4 GHz dongle.\n\nSettings are saved in the keyboard, so afterwards they also work over Bluetooth.");
-      work.IsEnabled = !s.Busy; var pend = s.Pending; save.IsEnabled = discard.IsEnabled = on && !s.Busy && pend.Count > 0;
+      work.IsEnabled = !s.Busy; var pend = s.Pending; discard.IsEnabled = on && !s.Busy && pend.Count > 0; save.IsEnabled = discard.IsEnabled && Model.Current.Allowed;
       pending.Text = !on || pend.Count == 0 ? "" : "Not saved yet: " + string.Join(", ", pend.Select(Snap.Friendly).Distinct().Take(2)) + (pend.Select(Snap.Friendly).Distinct().Count() > 2 ? " and more" : "");
       bar.Visibility = s.Busy ? Visibility.Visible : Visibility.Collapsed; bar.Value = s.Progress;
       string bat = s.Percent >= 0 ? "Battery " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : "") + "   " : "";
-      status.Text = s.Busy ? s.BusyText : !on ? "Not connected" : pending.Text != "" ? bat : bat + (s.Info ?? "Connected " + (s.Kb.Wireless ? "wirelessly (2.4 GHz)" : "by USB") + "   Firmware v" + s.Kb.Firmware.ToString("X"));
+      status.Text = s.Busy ? s.BusyText : !on ? "Not connected" : pending.Text != "" ? bat : bat + (s.Info ?? "Connected " + (s.Kb.Wireless ? "wirelessly (2.4 GHz)" : "by USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X"));
 
       profiles.Children.Clear();
       if (on) for (int i = 0; i < 4; i++) { int p = i; var r = Radio(ProfileNames.Say(i), "prof", s.Active == i, async () => await s.SelectProfile(p)); r.IsEnabled = !s.Busy; r.ToolTip = "Profile " + (i + 1) + ". On the keyboard: Fn+" + "GHJK"[i] + ". Right-click to rename."; r.MouseRightButtonUp += (o, e) => { e.Handled = true; Rename(p); }; profiles.Children.Add(r); }
 
       bannerButtons.Children.Clear(); banner.Visibility = Visibility.Visible; banner.Background = new SolidColorBrush(Color.FromRgb(0x4A, 0x38, 0x1C));
       if (s.Error != null) { bannerText.Text = s.Error; banner.Background = new SolidColorBrush(Color.FromRgb(0x55, 0x26, 0x2B)); bannerButtons.Children.Add(Btn("Dismiss", () => { s.Error = null; Refresh(); })); }
-      else if (on && s.Lost.Count > 0) {
+      else if (on && !Model.Current.Allowed) {
+        bannerText.Text = Model.Current.Why + " You can look around; nothing is changed until you allow it.";
+        var yes = Btn("Allow changes", () => {
+          if (MessageBox.Show(this, Model.Current.Why + "\n\nEvery change is read back and checked, and a full backup is made first. Still, something could go wrong that a backup can't undo. Macros and calibration stay off.\n\nAllow OpenFun60 to change this keyboard, at your own risk?", "Untested model", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+          try { Model.Current.Allow(); s.Reconnect(); } catch (Exception ex) { s.Error = ex.Message; Refresh(); }
+        }, true); yes.IsEnabled = !s.Busy; bannerButtons.Children.Add(yes);
+      } else if (on && s.Lost.Count > 0) {
         bannerText.Text = "The keyboard differs from its last saved state: " + string.Join(", ", s.Lost.Select(Snap.Friendly).Distinct().Take(3)) + ".";
         bannerButtons.Children.Add(M(Btn("Restore my settings", async () => await s.RestoreLost(), true), 8, 0, 6, 0)); bannerButtons.Children.Add(Btn("Keep what's on the keyboard", () => s.KeepAsIs())); foreach (UIElement b in bannerButtons.Children) b.IsEnabled = !s.Busy;
       } else if (vendor) { bannerText.Text = "The MonsGeek driver is running. Close it (also from the tray) before changing settings: two programs writing at once can corrupt them."; bannerButtons.Children.Add(Btn("Check again", CheckVendor)); }

@@ -13,7 +13,7 @@ namespace OpenFun60 {
 
     public static void Load() {
       var d = new Dictionary<int, string>();
-      if (Store.Data != null && File.Exists(F)) foreach (var l in File.ReadAllLines(F)) { int c = l.IndexOf('='), i; if (c > 0 && int.TryParse(l.Substring(0, c), out i)) Put(d, i, l.Substring(c + 1)); }
+      if (Store.Data != null && File.Exists(F)) foreach (var l in File.ReadAllLines(F)) { int c = l.IndexOf('='), i; if (c > 0 && int.TryParse(l.Substring(0, c), out i)) Put(d, Model.Current.Move(i), l.Substring(c + 1)); }
       own = d;
     }
     static void Put(Dictionary<int, string> d, int i, string text) {
@@ -21,7 +21,7 @@ namespace OpenFun60 {
       if (text == "" || text == KeyValue.ByIndex[i].Name) d.Remove(i); else d[i] = text;
     }
     /// <summary>An empty label brings the factory legend back.</summary>
-    public static void Set(int i, string text) { Put(own, i, text); File.WriteAllLines(F, own.OrderBy(x => x.Key).Select(x => x.Key + "=" + x.Value)); }
+    public static void Set(int i, string text) { Put(own, i, text); File.WriteAllLines(F, own.OrderBy(x => x.Key).Select(x => Model.Current.Back(x.Key) + "=" + x.Value)); }
     public static bool Any { get { return own.Count > 0; } }
     public static bool Has(int i) { return own.ContainsKey(i); }
     public static string Printed(int i) { string s; return own.TryGetValue(i, out s) ? s : KeyValue.ByIndex[i].Name; }

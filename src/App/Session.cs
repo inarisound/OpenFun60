@@ -69,9 +69,9 @@ namespace OpenFun60 {
       if (kb == null) { Pace(); Changed(); return; }
       if (Kb != null) { kb.Dispose(); return; }
       Kb = kb; Pace(); kb.Event += KeyboardEvent; Dev = Edit = null; Lost.Clear();
-      if (!kb.Supported) { Error = "This is a different keyboard model (ID " + kb.Id + "). OpenFun60 only writes to the FUN60 Ultra (ID 2307), so editing is off."; Changed(); return; }
-      Known = Store.Load();
-      bool full = Known == null || !Enumerable.Range(0, 4).All(p => Known.Has(Snap.Mag(p, 0)));
+      if (!kb.Supported) { Error = "OpenFun60 doesn't know this keyboard (ID " + kb.Id + "), so editing is off. See the project page for the supported models."; Changed(); return; }
+      Known = Store.Load(); if (Known != null && Known.ModelId != kb.Id) Known = null; Labels.Load();
+      bool full = Model.Current.Allowed && (Known == null || !Enumerable.Range(0, 4).All(p => Known.Has(Snap.Mag(p, 0))));
       Snap s = null; bool ok = await Run(full ? "First connection: reading everything and making a backup" : "Reading the keyboard", pr => { s = !full && kb.Wireless ? kb.ReadQuick(Known, pr) : kb.ReadAll(full, pr, Known); });
       if (!ok) { Drop(); return; }
       if (Known != null) foreach (var k in Known.D.Keys) if (!s.Has(k)) s[k] = (byte[])Known[k].Clone();
@@ -164,13 +164,14 @@ namespace OpenFun60 {
     /// <summary>Full restore: reads the real state of all four profiles first, then writes every difference.</summary>
     public async Task<bool> Restore(Snap b) {
       if (!Connected) return false;
+      if (b.ModelId != Kb.Id) { Error = "This backup is from a different keyboard model."; Changed(); return false; }
       var kb = Kb; Snap now = null; Discard();
-      if (!await Run("Reading the keyboard first", pr => now = kb.ReadAll(true, pr, Dev))) return false;
+      if (!await Run("Reading the keyboard first", pr => now = kb.ReadAll(Model.Current.Allowed, pr, Dev))) return false;
       Dev = now; Save("Before restore"); Edit = Dev.Clone();
       foreach (var e in b.D) if (e.Key != "profile" && Edit.Has(e.Key)) Edit[e.Key] = (byte[])e.Value.Clone();
       bool none = Pending.Count == 0, ok = await Apply("Restored"); if (ok && none) { Info = "The keyboard already matches this backup."; Changed(); } return ok;
     }
-    public async Task<bool> BackupNow() { if (!Connected || Pending.Count > 0) return false; var kb = Kb; Snap now = null; if (!await Run("Making a full backup", pr => now = kb.ReadAll(true, pr, Dev))) return false; Dev = now; Edit = now.Clone(); Active = now["profile"][0]; Save("Manual backup"); Info = "Backup saved."; Changed(); return true; }
+    public async Task<bool> BackupNow() { if (!Connected || Pending.Count > 0) return false; var kb = Kb; Snap now = null; if (!await Run("Making a full backup", pr => now = kb.ReadAll(Model.Current.Allowed, pr, Dev))) return false; Dev = now; Edit = now.Clone(); Active = now["profile"][0]; Save("Manual backup"); Info = "Backup saved."; Changed(); return true; }
   }
 
   public sealed class Settings {

@@ -103,20 +103,28 @@ An answer takes roughly 9-14 ms, up to about 200 ms if the keyboard was dozing. 
 
 ## Related models
 
-From reading the original driver, not tested. These IDs use the same protocol class as 2307, with their own key table:
+From reading the original driver, not tested. These use the same protocol class as 2307, with the same travel units and limits (0.01 mm, up to 3.4 mm, dead zone 0-1 mm):
 
-- **2387** (FUN60 Ultra, other version), **2306** (FUN60 MAX), **2463** (FUN60 PRO): identical to 2307 except for the bottom-right keys, which sit one column (6) further on:
+| Device ID | Model | USB ID by cable | Bottom-right keys |
+|---|---|---|---|
+| 2352 | FUN60 Ultra | 3151:5029 | as on 2307 |
+| 2387 | FUN60 Ultra | 3151:5030 | shifted |
+| 2306 | FUN60 MAX | 3151:5030 | shifted |
+| 2305 | FUN60 PRO | 3151:502F | shifted |
+| 2463 | FUN60 PRO | 3151:5030 | shifted |
 
-| Key | 2307 | 2387, 2306, 2463 |
+"Shifted" means these keys sit one column (6) further on, and position 59 is empty:
+
+| Key | 2307 | Shifted |
 |---|---|---|
 | Right Alt | 59 | 65 |
 | Fn | 65 | 71 |
 | Menu | 71 | 77 |
 | Right Ctrl | 77 | 83 |
 
-- **2542** (FUN75) and **2247** (M1 V5 HE): larger layouts with different tables.
+Also in that class, but with other layouts: 2505 (FUN60 PRO UK), 2542 (FUN75), 2247 (M1 V5 HE). 2299 (FUN60 without lights) uses a different class.
 
-Firmware quirks, factory values and supported features may differ. Start with reads only.
+Firmware quirks may differ, above all the halved macro slots. Start with reads only.
 
 ## Traps
 

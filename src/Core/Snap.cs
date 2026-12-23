@@ -13,6 +13,8 @@ namespace OpenFun60 {
     public bool Has(string k) { return D.ContainsKey(k); }
     public Snap Clone() { var s = new Snap(); foreach (var e in D) s.D[e.Key] = (byte[])e.Value.Clone(); return s; }
 
+    /// <summary>Backups made before other models were supported carry no ID; they are from the tested one.</summary>
+    public int ModelId { get { return Has("#model") && this["#model"].Length == 2 ? BitConverter.ToUInt16(this["#model"], 0) : Model.Default.Id; } }
     public static string Keys(int p, int l) { return "keys_p" + p + "_l" + l; }
     public static string Fn(int sys, int i) { return "fn_s" + sys + "_" + i; }
     public static string Mag(int p, int sub) { return "mag_p" + p + "_" + sub; }

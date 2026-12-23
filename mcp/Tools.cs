@@ -16,7 +16,8 @@ namespace OpenFun60 {
       Agent = n == "" ? "AI agent" : n.StartsWith("claude", StringComparison.OrdinalIgnoreCase) ? "Claude" : n;
     }
     readonly bool fake; FakeTransport fakeKb;
-    public Tools(bool fake) { this.fake = fake; }
+    readonly int fakeModel;
+    public Tools(bool fake, int fakeModel) { this.fake = fake; this.fakeModel = fakeModel; }
 
     // ---------------------------------------------------------------- schemas
     static Obj S(string type, string desc) { return new Obj { { "type", type }, { "description", desc } }; }
@@ -71,16 +72,17 @@ namespace OpenFun60 {
     static IEnumerable<string> MacroItems { get { return Macros.Slots.Select(Snap.Macro); } }
 
     T Use<T>(Func<Keyboard, T> f) {
-      ITransport t = fake ? (ITransport)(fakeKb = fakeKb ?? new FakeTransport()) : HidTransport.Open();
+      ITransport t = fake ? (ITransport)(fakeKb = fakeKb ?? new FakeTransport(fakeModel)) : HidTransport.Open();
       if (t == null) throw new DeviceException(HidTransport.DongleOnly ? "The dongle is plugged in, but the keyboard doesn't answer. The user should press a key to wake it, or connect the USB-C cable." : "The keyboard isn't connected. It needs the USB-C cable or its 2.4 GHz dongle; Bluetooth doesn't work for settings.");
-      using (var k = new Keyboard(t)) { if (!k.Supported) throw new DeviceException("This is a different keyboard model (ID " + k.Id + "). Only the FUN60 Ultra (ID 2307) is supported."); return k.Exclusive(() => f(k)); }
+      using (var k = new Keyboard(t)) { if (!k.Supported) throw new DeviceException("OpenFun60 doesn't know this keyboard model (ID " + k.Id + "). Supported: " + string.Join(", ", Model.All.Select(m => m.Name + " " + m.Id)) + "."); return k.Exclusive(() => f(k)); }
     }
     /// <summary>The state everything is compared with. Made from the keyboard, with a backup, the first time.</summary>
-    static Snap Known(Keyboard k) { var s = Store.Load(); if (s != null) return s; s = k.ReadAll(true, null); Store.Save(s, "First connection"); return s; }
+    static Snap Known(Keyboard k) { var s = Store.Load(); if (s != null && s.ModelId == k.Id) return s; s = k.ReadAll(Model.Current.Allowed, null); Store.Save(s, "First connection"); return s; }
     string Warn() { return !fake && Store.VendorRunning() ? "\n\nWarning: the MonsGeek driver is running. Two programs writing at once can corrupt settings; the user should close it (also from the tray)." : ""; }
 
     string Change(IEnumerable<string> items, bool preview, string label, Func<Keyboard, Snap, string> edit, Snap full = null) {
       return Use(k => {
+        if (!preview && !Model.Current.Allowed) throw new DeviceException(Model.Current.Why + " Changes stay off until its owner allows them: open the OpenFun60 app and click Allow changes. An AI agent can't do that. Previews and reading work.");
         var known = Known(k); var now = full ?? k.Read(items, known); var want = now.Clone(); string note = edit(k, want); var diff = want.Diff(now); var lines = Edit.Describe(now, want); string list = string.Join("\n", lines.Select(l => "- " + l));
         if (preview) return (diff.Count == 0 ? "Nothing would change; the keyboard is already set this way." : "Preview, nothing written. This would change:\n" + list) + note + Warn();
         if (diff.Count == 0) return "Nothing to change; the keyboard is already set this way." + note + Warn();
@@ -110,7 +112,7 @@ namespace OpenFun60 {
         case "switch_profile": { int p = a.Profile(); a.Done(); return Use(k => { string s = Switch(k, p); var n = Known(k); n["profile"] = new[] { (byte)k.ActiveProfile() }; n.Save(Store.StatePath); return s; }); }
         case "rename_profile": { int p = a.Profile(); string n = a.Str("name", ""); a.Done(); if (n.Trim().Length > ProfileNames.MaxLength) throw new ArgumentException("A profile name can have at most " + ProfileNames.MaxLength + " characters."); ProfileNames.Set(p, n); return "Profile " + (p + 1) + (ProfileNames.Has(p) ? " is now called " + n.Trim() + "." : " has no name now."); }
         case "list_backups": { int n = a.Has("limit") ? a.Int("limit", 1, 200) : 20; a.Done(); var b = Store.Backups(); return b.Count == 0 ? "No backups yet." : string.Join("\n", b.Take(n).Select(Path.GetFileNameWithoutExtension)) + (b.Count > n ? "\n(" + (b.Count - n) + " older ones not shown)" : ""); }
-        case "backup_now": { string l = Regex.Replace(a.Str("label", "Manual backup"), @"[^\w \-]", "").Trim(); a.Done(); if (l == "") l = "Manual backup"; if (l.Length > 60) l = l.Substring(0, 60); return Use(k => { Known(k); return "Backup saved: " + Path.GetFileNameWithoutExtension(Store.Backup(k.ReadAll(true, null, Store.Load()), l)); }); }
+        case "backup_now": { string l = Regex.Replace(a.Str("label", "Manual backup"), @"[^\w \-]", "").Trim(); a.Done(); if (l == "") l = "Manual backup"; if (l.Length > 60) l = l.Substring(0, 60); return Use(k => { Known(k); return "Backup saved: " + Path.GetFileNameWithoutExtension(Store.Backup(k.ReadAll(Model.Current.Allowed, null, Store.Load()), l)); }); }
         case "restore_backup": return Restore(a);
       }
       throw new ArgumentException("Unknown tool " + name);
@@ -123,12 +125,12 @@ namespace OpenFun60 {
 
     string Status() {
       return Use(k => {
-        var s = Store.Load(); string first = ""; if (s == null) { s = Known(k); first = "\nFirst connection: a full backup was saved."; }
+        var s = Store.Load(); string first = ""; if (s == null || s.ModelId != k.Id) { s = Known(k); first = "\nFirst connection: a full backup was saved."; }
         var now = k.Read(Enumerable.Range(0, 4).Select(p => Snap.Keys(p, 0)).Concat(SharedItems).Concat(MacroItems), s); var bat = k.Battery(); int act = k.ActiveProfile();
         var lost = s.Diff(now).Where(x => x.StartsWith("keys_") || x.StartsWith("fn_") || x.StartsWith("macro_")).Select(Snap.Friendly).Distinct().ToList();
-        var r = new List<string> { "Connected " + (k.Wireless ? "wirelessly through the 2.4 GHz dongle" : "by USB") + ", firmware v" + k.Firmware.ToString("X") + ", battery " + bat[0] + "%" + (bat[1] == 1 ? " (charging)" : bat[1] == 2 ? " (full)" : ""), "Active profile: " + (act + 1) };
+        var r = new List<string> { "Connected " + (k.Wireless ? "wirelessly through the 2.4 GHz dongle" : "by USB") + ": " + Model.Current + ", firmware v" + k.Firmware.ToString("X") + ", battery " + bat[0] + "%" + (bat[1] == 1 ? " (charging)" : bat[1] == 2 ? " (full)" : ""), "Active profile: " + (act + 1) };
         for (int p = 0; p < 4; p++) { int n = KeyValue.Layout.Count(y => now.GetKey(Snap.Keys(p, 0), y.Index) != KeyValue.Factory(y.Index)); r.Add(ProfileNames.Say(p) + ": " + (n == 0 ? "factory keys" : n + " changed key" + (n == 1 ? "" : "s"))); }
-        r.Add("Lighting: " + Edit.LightText(now)); r.Add("OpenFun60 app: " + (!fake && Store.AppRunning() ? "running" : "not running"));
+        r.Add("Lighting: " + Edit.LightText(now)); if (!Model.Current.Allowed) r.Add("Read-only: this model is untested, and its owner hasn't allowed changes in the OpenFun60 app yet."); r.Add("OpenFun60 app: " + (!fake && Store.AppRunning() ? "running" : "not running"));
         r.Add(lost.Count == 0 ? "Keys, Fn layer and macros match the last saved state." : "Differs from the last saved state: " + string.Join(", ", lost) + ". The newest backup has the saved version."); return string.Join("\n", r) + first + Warn();
       });
     }
@@ -149,8 +151,8 @@ namespace OpenFun60 {
         var values = new List<uint>(); var seen = new HashSet<int>(); Func<object, string, string> txt = (v, w) => v as string ?? throw new ArgumentException("The action for " + w + " must be text.");
         foreach (var x in keys) { int i = Names.Key(x.Key); if (!seen.Add(i)) throw new ArgumentException("Key " + Edit.KeyName(i) + " is listed twice."); uint v = Names.Action(txt(x.Value, x.Key), KeyValue.Factory(i)); Edit.SetMode(e, p, i, 0); e.SetKey(Snap.Keys(p, 0), i, v); values.Add(v); }
         if (fn.Count > 0) {
-          int s = sys == null ? e["kbopt"][0] & 1 : sys == "mac" ? 1 : 0; string map = Snap.Fn(s, e["kbopt"][1] & 1); var def = Snap.Unhex(s == 0 ? LayoutData.FnWin : LayoutData.FnMac);
-          foreach (var x in fn) { int i = Names.Key(x.Key); uint v = Names.Action(txt(x.Value, "Fn+" + x.Key), BitConverter.ToUInt32(def, i * 4)); e.SetKey(map, i, v); values.Add(v); }
+          int s = sys == null ? e["kbopt"][0] & 1 : sys == "mac" ? 1 : 0; string map = Snap.Fn(s, e["kbopt"][1] & 1);
+          foreach (var x in fn) { int i = Names.Key(x.Key); uint v = Names.Action(txt(x.Value, "Fn+" + x.Key), KeyValue.FactoryFn(s, i)); e.SetKey(map, i, v); values.Add(v); }
         }
         foreach (var t in travel) {
           var names = t.Strings("keys"); if (names.Count == 0) throw new ArgumentException("Each travel entry needs keys."); var idx = names.SelectMany(Names.KeyGroup).Distinct().ToList();
@@ -221,7 +223,7 @@ namespace OpenFun60 {
     string Restore(Args a) {
       string name = a.Str("name", ""); bool preview = a.Bool("preview"); int p = a.Has("profile") ? a.Profile() : -1; a.Done(); if (name.EndsWith(".json")) name = name.Substring(0, name.Length - 5);
       string file = Store.Backups().FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == name); if (file == null) throw new ArgumentException("No backup called \"" + name + "\". Use a name from list_backups."); var b = Snap.Load(file); var items = b.D.Keys.Where(x => x != "profile" && !x.StartsWith("#")).ToList(); if (p >= 0) items = items.Intersect(ProfileItems(p)).ToList(); if (items.Count == 0) throw new ArgumentException("This backup has nothing for that profile.");
-      return Use(k => { Snap all = null; if (!preview) { Known(k); all = k.ReadAll(true, null, Store.Load()); Store.Backup(all, "Before restore"); } return Change(items, preview, "Restored by " + Agent, (kb, e) => { foreach (var x in items) if (e.Has(x)) e[x] = (byte[])b[x].Clone(); return p >= 0 && !items.Contains(Snap.Mag(p, 0)) ? "\n\nNote: this backup has no travel settings for that profile, so those were left alone." : ""; }, all); });
+      return Use(k => { if (b.ModelId != k.Id) throw new DeviceException("This backup is from a different keyboard model (ID " + b.ModelId + ")."); if (!preview && !Model.Current.Allowed) throw new DeviceException("Changes on this untested model aren't allowed yet."); Snap all = null; if (!preview) { Known(k); all = k.ReadAll(Model.Current.Allowed, null, Store.Load()); Store.Backup(all, "Before restore"); } return Change(items, preview, "Restored by " + Agent, (kb, e) => { foreach (var x in items) if (e.Has(x)) e[x] = (byte[])b[x].Clone(); return p >= 0 && !items.Contains(Snap.Mag(p, 0)) ? "\n\nNote: this backup has no travel settings for that profile, so those were left alone." : ""; }, all); });
     }
   }
 }

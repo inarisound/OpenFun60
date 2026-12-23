@@ -13,7 +13,7 @@ namespace OpenFun60 {
   ///  * everything written is read back and compared, and retried or reported if it didn't stick.
   /// </summary>
   public sealed class Keyboard : IDisposable {
-    public const int DeviceId = 2307, KeyCount = 126, MacroSlots = 32;
+    public const int KeyCount = 126, MacroSlots = 32;
     public static readonly int[] MagSubs = { 0, 1, 2, 3, 4, 5, 6, 7, 9 };
     public static bool IsU16(int sub) { return sub <= 4 || sub == 6; }
 
@@ -24,11 +24,12 @@ namespace OpenFun60 {
     public Keyboard(ITransport tr) {
       t = tr; t.Event += b => { var h = Event; if (h != null) h(b); };
       var i = Io(() => Q(0x8F)); Id = i[1] | i[2] << 8; Firmware = i[7] | i[8] << 8;
+      var m = Model.Find(Id); if (m != null) Model.Use(m);
     }
     public bool Wireless { get { return t is DongleTransport; } }
     /// <summary>What the keyboard held last time. A reply equal to it is accepted at once; anything else is read twice.</summary>
     Snap hint;
-    public bool Supported { get { return Id == DeviceId; } }
+    public bool Supported { get { return Model.Find(Id) != null; } }
     public void Dispose() { t.Dispose(); }
 
     [DllImport("winmm.dll")] static extern int timeBeginPeriod(int ms);
@@ -126,7 +127,7 @@ namespace OpenFun60 {
     /// <summary>Reads everything. With allProfiles=false, travel settings of inactive profiles are skipped (reading them means switching profiles).</summary>
     public Snap ReadAll(bool allProfiles, Action<string, double> progress, Snap known = null) {
       return Hinted(known, () => {
-        var s = new Snap(); Action<string, double> pr = progress ?? ((a, b) => { });
+        var s = new Snap(); s["#model"] = BitConverter.GetBytes((ushort)Id); Action<string, double> pr = progress ?? ((a, b) => { });
         pr("Reading settings", 0);
         foreach (var k in Simple) s[k] = ReadItem(k);
         for (int p = 0; p < 4; p++) { pr("Reading key maps", .05 + p * .08); for (int l = 0; l < 4; l++) s[Snap.Keys(p, l)] = ReadKeys(p, l); }
@@ -153,7 +154,7 @@ namespace OpenFun60 {
     /// <summary>Everything that matters for noticing changes, on top of a known full state: about a second over the air.</summary>
     public Snap ReadQuick(Snap known, Action<string, double> progress) {
       return Hinted(known, () => {
-        var s = known.Clone(); if (progress != null) progress("Checking the keyboard", .2);
+        var s = known.Clone(); s["#model"] = BitConverter.GetBytes((ushort)Id); if (progress != null) progress("Checking the keyboard", .2);
         foreach (var k in Simple) if (k != "pic") s[k] = ReadItem(k);
         for (int p = 0; p < 4; p++) s[Snap.Keys(p, 0)] = ReadKeys(p, 0); var fn = Snap.Fn(s["kbopt"][0] & 1, s["kbopt"][1] & 1); s[fn] = ReadItem(fn);
         if (progress != null) progress("Checking the keyboard", .7); ReadMagInto(s, s["profile"][0]); return s;
@@ -257,6 +258,9 @@ namespace OpenFun60 {
     /// <summary>Makes the keyboard match the snapshot, writing only what differs, and leaves the active profile as it was. Returns what changed.</summary>
     public List<string> Apply(Snap want, IEnumerable<string> only, Action<string, double> progress) {
       if (!Supported) throw new DeviceException("This keyboard model (" + Id + ") isn't supported, so nothing was written.");
+      if (!Model.Current.Allowed) throw new DeviceException(Model.Current.Why + " Changes stay off until its owner allows them in the OpenFun60 app. Nothing was written.");
+      // On the tested firmware macro slots are halved on write. Elsewhere that could hit the wrong slot.
+      if (!Model.Current.Tested && (only ?? want.D.Keys).Any(k => k.StartsWith("macro_"))) throw new DeviceException("Macros can't be changed on this untested model yet. Nothing was written.");
       return Io(() => {
         var keys = new HashSet<string>(only ?? want.D.Keys); var done = new List<string>(); int start = Q(0x84)[1] & 3;
         int total = Math.Max(1, keys.Count), n = 0; Action<string> step = k => { if (progress != null) progress("Saving: " + Snap.Friendly(k), Math.Min(1, n++ / (double)total)); done.Add(k); };
@@ -289,7 +293,7 @@ namespace OpenFun60 {
     }
     public void TravelReport(bool on) { Io(() => W(0x1B, (byte)(on ? 1 : 0))); }
     /// <summary>Step 1: released position (hands off for 2 s). Step 2 starts: press every key fully, then call CalibrationEnd.</summary>
-    public void CalibrationStart() { if (Wireless) throw new DeviceException("Calibration needs the USB cable: a lost radio packet halfway could leave the keys uncalibrated."); Io(() => { W(0x1C, 1); Wait(2000); W(0x1C, 0); Wait(400); W(0x1E, 1); Wait(200); }); }
+    public void CalibrationStart() { if (!Model.Current.Tested) throw new DeviceException("Calibration is off for untested models."); if (Wireless) throw new DeviceException("Calibration needs the USB cable: a lost radio packet halfway could leave the keys uncalibrated."); Io(() => { W(0x1C, 1); Wait(2000); W(0x1C, 0); Wait(400); W(0x1E, 1); Wait(200); }); }
     public void CalibrationEnd() { Io(() => { W(0x1E, 0); Wait(500); }); }
   }
 }

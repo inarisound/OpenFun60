@@ -7,7 +7,7 @@ namespace OpenFun60 {
   public sealed class FakeTransport : ITransport {
     public event Action<byte[]> Event;
     public bool Simulated { get { return true; } }
-    public int Active, Busy, DropWrites, Id = Keyboard.DeviceId; public bool Gone;
+    public int Active, Busy, DropWrites, Id; public bool Gone;
     public readonly byte[][] Keys = new byte[16][], Fn = new byte[4][], Macros = new byte[32][];
     public readonly Dictionary<int, byte[]>[] Mag = new Dictionary<int, byte[]>[4];
     public readonly byte[][] Dks = new byte[4][];
@@ -15,10 +15,11 @@ namespace OpenFun60 {
     public byte[] Switch = new byte[128]; public byte Debounce, LowBatt = 30; public int Writes; public readonly int[] Depth = new int[128]; public byte[] LastLive;
     byte[] req = new byte[64];
 
-    public FakeTransport() {
-      var f = Snap.Unhex(LayoutData.FactoryKeys);
+    public FakeTransport(int id = 2307) {
+      Id = id; var model = Model.Find(id) ?? Model.Default;
+      var f = model.Arrange(LayoutData.FactoryKeys);
       for (int i = 0; i < 16; i++) Keys[i] = i % 4 == 0 ? (byte[])f.Clone() : new byte[512];
-      for (int i = 0; i < 4; i++) Fn[i] = Snap.Unhex(i < 2 ? LayoutData.FnWin : LayoutData.FnMac);
+      for (int i = 0; i < 4; i++) Fn[i] = model.Arrange(i < 2 ? LayoutData.FnWin : LayoutData.FnMac);
       for (int i = 0; i < 32; i++) Macros[i] = Enumerable.Repeat((byte)(i < 2 ? 0 : 0xFF), 256).ToArray();
       for (int p = 0; p < 4; p++) {
         Dks[p] = new byte[512]; Mag[p] = new Dictionary<int, byte[]>();

@@ -16,7 +16,7 @@ namespace OpenFun60 {
 
     static int Main(string[] a) {
       bool fake = a.Contains("--fake"); int d = Array.IndexOf(a, "--data");
-      Store.Init(fake, d >= 0 && d + 1 < a.Length ? a[d + 1] : null); var tools = new Tools(fake);
+      Store.Init(fake, d >= 0 && d + 1 < a.Length ? a[d + 1] : null); int mi = Array.IndexOf(a, "--model"), model = 2307; if (mi >= 0 && mi + 1 < a.Length) int.TryParse(a[mi + 1], out model); var tools = new Tools(fake, model);
       var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)); var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
       string line;
       while ((line = input.ReadLine()) != null) {
@@ -42,7 +42,7 @@ namespace OpenFun60 {
         case "initialize":
           object v, ci, cn = null; p.TryGetValue("protocolVersion", out v);
           if (p.TryGetValue("clientInfo", out ci) && ci is Obj && (((Obj)ci).TryGetValue("title", out cn) && cn is string && (string)cn != "" || ((Obj)ci).TryGetValue("name", out cn))) Tools.SetAgent(cn as string);
-          return Ok(id, new Obj { { "protocolVersion", Versions.Contains(v as string) ? v : Versions[0] }, { "capabilities", new Obj { { "tools", new Obj() } } }, { "serverInfo", new Obj { { "name", "openfun60" }, { "title", "OpenFun60 keyboard" }, { "version", "1.0.1" } } },
+          return Ok(id, new Obj { { "protocolVersion", Versions.Contains(v as string) ? v : Versions[0] }, { "capabilities", new Obj { { "tools", new Obj() } } }, { "serverInfo", new Obj { { "name", "openfun60" }, { "title", "OpenFun60 keyboard" }, { "version", "1.1.0" } } },
             { "instructions", "Configures the user's MonsGeek FUN60 Ultra keyboard (61 keys, 4 profiles) over USB or its 2.4 GHz dongle. The user may have custom keycaps: names shown as \"Win [printed fn]\" mean the key called Win here has fn printed on it. Profiles may have names, shown in quotes after the number; tools accept the number or the name. Call read_profile before changing one, so existing shortcuts aren't lost, and list_options for valid names. Only write to the profile the user named; if they named none, ask or use preview=true. Key maps and travel settings are per profile; the Fn layer, macros, lighting and options are shared by all profiles. Every write is checked on the keyboard and backed up." } });
         case "ping": return Ok(id, new Obj());
         case "tools/list": return Ok(id, new Obj { { "tools", Tools.Definitions } });
