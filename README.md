@@ -1,0 +1,99 @@
+# OpenFun60
+
+A small, offline configurator for the **MonsGeek FUN60 Ultra** keyboard on Windows, with an MCP server so Claude can set up the keyboard for you.
+
+No account, no installer, no background service, no network access. Two small exe files.
+
+![The Keys page](docs/keys.png)
+
+> **Unofficial.** Not made or endorsed by MonsGeek. Developed and tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. It refuses to write to any other model. Use it at your own risk.
+
+## Why
+
+Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out how it talks to the PC turned up several reasons:
+
+- **Fn+G/H/J/K switches between the four profiles.** One slip, and all your shortcuts appear to be gone.
+- **Writing to a profile that isn't active overwrites it** with the active one. That is a firmware bug.
+- **Macros sent to odd slot numbers are silently dropped.**
+- **Settings sent too quickly are dropped** while the keyboard is still storing the previous ones.
+
+OpenFun60 works around all of these, reads every change back from the keyboard to check it, and keeps backups.
+
+## What it does
+
+- Remap keys on four profiles and the Fn layer: shortcuts, media, mouse, macros
+- Actuation point, Rapid Trigger, DKS, tap-hold, toggle, snap and switch calibration
+- Lighting effects, per-key colours, lights that follow music or the screen
+- Works by USB cable and through the 2.4 GHz dongle
+- Automatic backups, and optional restore when settings go missing
+- Shows the keys you press, including Fn, and what they do
+- Your own keycap labels and profile names
+- Battery level in the window and the tray
+- Hidden in the tray it used about 0.02% of one CPU core and 4-10 MB of RAM on the test PC
+
+| | |
+|---|---|
+| ![Performance page](docs/performance.png) | ![Lighting page](docs/lighting.png) |
+
+## Get started
+
+1. Download the zip from [Releases](../../releases/latest) and unpack it into a folder you can write to.
+2. Close the MonsGeek driver, also from the tray. Two programs writing at once can corrupt settings.
+3. Connect the keyboard by cable or dongle and start `OpenFun60.exe`. It makes a full backup first.
+4. Change something and click **Save to keyboard**.
+
+The exe isn't code-signed, so Windows SmartScreen may warn about it. You can also build it yourself, see below. It needs Windows 10 or 11 with .NET Framework 4.8 (included in current versions).
+
+Settings live in the keyboard. The app doesn't have to run for them to work.
+
+`OpenFun60.exe --fake` starts a demo with a simulated keyboard.
+
+## Let Claude do it (MCP)
+
+`OpenFun60.Mcp.exe` is a local [MCP](https://modelcontextprotocol.io) server. For Claude Code:
+
+    claude mcp add openfun60 -- "C:\path\to\OpenFun60.Mcp.exe"
+
+Then ask for things like:
+
+- "Make Caps Lock act as Fn when held, and Fn+WASD the arrow keys."
+- "Copy profile 1 to profile 3 and make it a gaming profile with Rapid Trigger."
+- "Show me what's on profile 2."
+
+It can preview changes, checks and backs up every write, and shares backups with the app. It can't reset, calibrate or flash the keyboard. Macros can be read by any program, so never put passwords in them.
+
+## Good to know
+
+- **Fn+L (lights off) slows the wireless link.** A round trip through the dongle took 20.5 ms with the lights off and 11.1 ms with them on. For dark keys at full speed, use brightness 0 instead.
+- **Fn+Space shows the battery level** on Esc: below 30% red, 30-50% blue, 50-70% purple, 70-90% yellow, above 90% green.
+- **Left Win + Menu is the factory reset shortcut**, according to the manual.
+- Bluetooth can't carry settings, and calibration needs the cable.
+- There is room for 11 macros of about 60 taps each.
+
+## Not verified
+
+The settings below are stored and read back correctly, but nobody has confirmed the result by hand yet: macro playback, DKS, toggle and snap keys, calibration, and the music and screen lighting. Reports are welcome.
+
+## Other models
+
+Related keyboards probably use a similar protocol, but slot numbers, tables and key positions differ. Please don't just remove the model check. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes everything that was worked out, as a starting point.
+
+Firmware flashing is deliberately left out: a failed flash could leave the keyboard unusable.
+
+## Build
+
+Needs the .NET SDK (8 or later) on Windows.
+
+    dotnet build OpenFun60.csproj -c Release -o dist
+    dotnet build mcp -c Release -o dist
+
+| Folder | Content |
+|---|---|
+| `src/Core` | USB and dongle access, protocol, checked writes, backups, simulated keyboard |
+| `src/App` | The window and tray icon |
+| `mcp` | The MCP server |
+
+## License
+
+[MIT](LICENSE). Contains no code from the original driver. Written with Claude Code.
+MonsGeek and FUN60 are trademarks of their owner.

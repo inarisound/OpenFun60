@@ -1,0 +1,9 @@
+# Build output and personal keyboard data (backups, labels, names) never belong in the repository
+dist/
+bin/
+obj/
+data/
+data-demo/
+*.zip
+.vs/
+.mcp.json
