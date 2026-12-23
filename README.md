@@ -1,8 +1,8 @@
-# OpenFun60
+# OpenFun60: open-source MonsGeek FUN60 Ultra keyboard software
 
 **Provided to you with love from inarisound ❤️**
 
-A small, offline configurator for the **MonsGeek FUN60 Ultra** keyboard on Windows, with an MCP server so Claude can set up the keyboard for you.
+A small, offline alternative to the MonsGeek driver for the **MonsGeek FUN60 Ultra** magnetic keyboard on Windows: remap keys, record macros, set RGB lighting, actuation and Rapid Trigger. It comes with an MCP server, so Claude can set up the keyboard for you.
 
 No account, no installer, no background service, no network access. Two small exe files.
 
@@ -97,6 +97,33 @@ It can preview changes, checks and backs up every write, and shares backups with
 ## Not verified
 
 The settings below are stored and read back correctly, but nobody has confirmed the result by hand yet: macro playback, DKS, toggle and snap keys, calibration, and the music and screen lighting. Reports are welcome.
+
+## FAQ
+
+**My MonsGeek FUN60 forgets its settings or profiles. Why?**
+Most likely the profile was switched by accident with Fn+G, H, J or K. Press Fn+G to go back to profile 1. Other causes are described under [Why](#why).
+
+**Can I use it instead of the MonsGeek driver?**
+On the FUN60 Ultra, yes, for everything listed above. It needs no login. Firmware updates still need the original driver.
+
+**Does it work with other MonsGeek or Akko keyboards?**
+No, only with the FUN60 Ultra (device ID 2307). See [Related projects](#related-projects) for others.
+
+**Does it work on Linux or macOS?**
+No, Windows only.
+
+**How do I check the battery level?**
+Press Fn+Space and look at the colour of Esc, or see it in the app.
+
+**How do I get arrow keys on a 60% keyboard?**
+Put them on the Fn layer, for example Fn+WASD. You can also make Caps Lock work as Fn while it's held.
+
+## Related projects
+
+Not part of this project and not tested by it:
+
+- [monsgeek-akko-linux](https://github.com/echtzeit-solutions/monsgeek-akko-linux): Linux driver for MonsGeek and Akko magnetic keyboards
+- [sharkfin](https://github.com/dniminenn/sharkfin): Linux configurator for Attack Shark and other keyboards from the same manufacturer
 
 ## Other models
 
