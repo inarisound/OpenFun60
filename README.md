@@ -6,6 +6,8 @@ No account, no installer, no background service, no network access. Two small ex
 
 ![The Keys page](docs/keys.png)
 
+*All pictures show the demo mode with a simulated keyboard.*
+
 > **Unofficial.** Not made or endorsed by MonsGeek. Developed and tested on one keyboard: the FUN60 Ultra with device ID 2307 and firmware v306. It refuses to write to any other model. Use it at your own risk.
 
 ## Why
@@ -18,6 +20,12 @@ Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out 
 - **Settings sent too quickly are dropped** while the keyboard is still storing the previous ones.
 
 OpenFun60 works around all of these, reads every change back from the keyboard to check it, and keeps backups.
+
+## See which key is which
+
+Press a key and it lights up on screen, with what it does. This includes Fn, remapped and disabled keys, because the app reads how deep each key is pressed. You can enter your own keycap labels too.
+
+![Pressed keys lighting up in the app](docs/keypress.gif)
 
 ## What it does
 
@@ -33,7 +41,12 @@ OpenFun60 works around all of these, reads every change back from the keyboard t
 
 | | |
 |---|---|
+| **Performance:** how deep each key registers | **Lighting:** effects and per-key colours |
 | ![Performance page](docs/performance.png) | ![Lighting page](docs/lighting.png) |
+| **Macros:** record or type them | **Backups:** made after every save |
+| ![Macros page](docs/macros.png) | ![Backups page](docs/backups.png) |
+| **Settings:** protection against lost settings, sleep timers | |
+| ![Settings page](docs/settings.png) | |
 
 ## Get started
 
@@ -59,6 +72,15 @@ Then ask for things like:
 - "Make Caps Lock act as Fn when held, and Fn+WASD the arrow keys."
 - "Copy profile 1 to profile 3 and make it a gaming profile with Rapid Trigger."
 - "Show me what's on profile 2."
+
+For the first one, this is what the server reports back to Claude (from the simulated keyboard):
+
+    Saved to the keyboard and checked:
+    - Profile 2, Caps: tap-hold: tap = Caps Lock, hold = Fn after 200 ms (was normal)
+    - Fn+W (Windows): Disabled -> Up
+    - Fn+A (Windows): Disabled -> Left
+    - Fn+S (Windows): Disabled -> Down
+    - Fn+D (Windows): Disabled -> Right
 
 It can preview changes, checks and backs up every write, and shares backups with the app. It can't reset, calibrate or flash the keyboard. Macros can be read by any program, so never put passwords in them.
 
