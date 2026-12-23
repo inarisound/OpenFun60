@@ -41,7 +41,7 @@ namespace OpenFun60 {
       switch (method) {
         case "initialize":
           object v; p.TryGetValue("protocolVersion", out v);
-          return Ok(id, new Obj { { "protocolVersion", Versions.Contains(v as string) ? v : Versions[0] }, { "capabilities", new Obj { { "tools", new Obj() } } }, { "serverInfo", new Obj { { "name", "openfun60" }, { "title", "OpenFun60 keyboard" }, { "version", "1.0.0" } } },
+          return Ok(id, new Obj { { "protocolVersion", Versions.Contains(v as string) ? v : Versions[0] }, { "capabilities", new Obj { { "tools", new Obj() } } }, { "serverInfo", new Obj { { "name", "openfun60" }, { "title", "OpenFun60 keyboard" }, { "version", "1.0.1" } } },
             { "instructions", "Configures the user's MonsGeek FUN60 Ultra keyboard (61 keys, 4 profiles) over USB or its 2.4 GHz dongle. The user may have custom keycaps: names shown as \"Win [printed fn]\" mean the key called Win here has fn printed on it. Profiles may have names, shown in quotes after the number; tools accept the number or the name. Call read_profile before changing one, so existing shortcuts aren't lost, and list_options for valid names. Only write to the profile the user named; if they named none, ask or use preview=true. Key maps and travel settings are per profile; the Fn layer, macros, lighting and options are shared by all profiles. Every write is checked on the keyboard and backed up." } });
         case "ping": return Ok(id, new Obj());
         case "tools/list": return Ok(id, new Obj { { "tools", Tools.Definitions } });

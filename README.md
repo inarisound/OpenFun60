@@ -1,5 +1,7 @@
 # OpenFun60
 
+**Provided to you with love from inarisound ❤️**
+
 A small, offline configurator for the **MonsGeek FUN60 Ultra** keyboard on Windows, with an MCP server so Claude can set up the keyboard for you.
 
 No account, no installer, no background service, no network access. Two small exe files.
