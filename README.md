@@ -14,7 +14,7 @@ No account, no installer, no background service, no network access. Two small ex
 
 ## Why
 
-**To debloat it.** The original driver ran five processes with about 325 MB of memory in total, and wants a login for some features. OpenFun60 is one process: about 60 MB with its window open, 4-10 MB in the tray, and nothing at all if you close it, because the settings live in the keyboard. (Measured on one PC, with driver version 500.1.101.)
+**To debloat it.** The original driver ran five processes with about 325 MB of memory in total, and wants a login for some features. OpenFun60 is one process: about 90 MB with its window open, about 11 MB in the tray, and nothing at all if you close it, because the settings live in the keyboard. (Measured on one PC, with driver version 500.1.101.)
 
 **To stop losing settings.** Shortcuts and profiles on this keyboard sometimes seemed to vanish. Working out how it talks to the PC turned up several reasons:
 
@@ -39,24 +39,30 @@ Press a key and it lights up on screen, with what it does. This includes Fn, rem
 
 ## What it does
 
-- Remap keys on four profiles and the Fn layer: shortcuts, media, mouse, macros
+- Remap keys on any number of profiles and the Fn layer: shortcuts, media, mouse, macros. The keyboard holds four profiles, the app swaps in the others
+- A light, sleep timers and a Fn shortcut of your choice for every profile, with a warning when a key is already used
+- **Battery saver** preset for new profiles, see [Longer battery life](#longer-battery-life)
 - Actuation point, Rapid Trigger, DKS, tap-hold, toggle, snap and switch calibration
 - Lighting effects, per-key colours, lights that follow music or the screen
+- FX library with previews of all 20 built-in effects, taken from what the firmware really draws. Search, preview on hover, use with one click. Every effect keeps its own colour
+- Studio for your own effects: draw animations frame by frame on the on-screen keyboard, any key in any colour (timeline, undo, blend, show previous frame), or still pictures. Choose when they play: always, while typing, on a key press, around the key, or walking to it
 - Works by USB cable and through the 2.4 GHz dongle
 - Automatic backups, and optional restore when settings go missing
 - Shows the keys you press, including Fn, and what they do
 - Your own keycap labels and profile names
 - Battery level in the window and the tray
-- Hidden in the tray it used about 0.02% of one CPU core and 4-10 MB of RAM on the test PC
+- Hidden in the tray it used about 11 MB of RAM on the test PC, and next to no CPU time while none of its own effects was running
 
 | | |
 |---|---|
 | **Performance:** how deep each key registers | **Lighting:** effects and per-key colours |
 | ![Performance page](docs/performance.png) | ![Lighting page](docs/lighting.png) |
+| **FX:** previews of every effect | **Studio:** draw your own, frame by frame |
+| ![FX page](docs/fx.png) | ![The studio](docs/studio.png) |
 | **Macros:** record or type them | **Backups:** made after every save |
 | ![Macros page](docs/macros.png) | ![Backups page](docs/backups.png) |
-| **Settings:** protection against lost settings, sleep timers | |
-| ![Settings page](docs/settings.png) | |
+| **Settings:** protection against lost settings, sleep timers | **Profiles:** as many as you like |
+| ![Settings page](docs/settings.png) | ![Profile list](docs/profiles.png) |
 
 ## Get started
 
@@ -67,7 +73,7 @@ Press a key and it lights up on screen, with what it does. This includes Fn, rem
 
 The exe isn't code-signed, so Windows SmartScreen may warn about it. You can also build it yourself, see below. It needs Windows 10 or 11 with .NET Framework 4.8 (included in current versions).
 
-Settings live in the keyboard. The app doesn't have to run for them to work.
+Keys, travel settings and one light live in the keyboard and work without the app. It has to run (the tray is enough) for animations, for profiles kept on the PC, and to switch light and sleep timers with the profile.
 
 `OpenFun60.exe --fake` starts a demo with a simulated keyboard.
 
@@ -101,6 +107,7 @@ Then ask for things like:
 - "Make Caps Lock act as Fn when held, and Fn+WASD the arrow keys."
 - "Copy profile 1 to profile 3 and make it a gaming profile with Rapid Trigger."
 - "Show me what's on profile 2."
+- "Make me a battery saver from my typing profile."
 
 For the first one, this is what the server reports back to the agent (from the simulated keyboard):
 
@@ -120,6 +127,24 @@ It can preview changes, checks and backs up every write, and shares backups with
 - **Left Win + Menu is the factory reset shortcut**, according to the manual.
 - Bluetooth can't carry settings, and calibration needs the cable.
 - There is room for 11 macros of about 60 taps each.
+- **Effects drawn by the app** need it to keep running (the tray is enough) and use more battery over the dongle. The built-in ones run in the keyboard and don't.
+- **Light and sleep timers** exist only once in the keyboard, for all profiles. The app switches them with the profile, so it has to keep running for that.
+- **Animations with single keys** use an unofficial way to reach the lights, because MonsGeek offers none. It writes only to the working memory of the light effect, nothing is saved, and it works only with firmware v306 of the FUN60 Ultra. The app asks for permission first.
+- Effects marked "Flashing" can trigger seizures in people with photosensitive epilepsy, and stay off until you confirm a warning.
+
+## Longer battery life
+
+Over 2.4 GHz this keyboard always reports at full speed, and that costs battery. [Notebookcheck](https://www.notebookcheck.net/MonsGeek-Fun60-Ultra-TMR-hands-on-review-Rapid-trigger-keyboard-with-8-kHz-wireless-polling-made-affordable.989224.0.html) got about 3 hours with the lights on, and 4 to 5 hours over Bluetooth.
+
+**The polling rate can't be lowered.** Firmware v306 saves the setting but doesn't use it: measured over the dongle, reports came just as fast at 125 Hz as at 8000 Hz. The original driver doesn't offer it for this keyboard either. That's why OpenFun60 doesn't show it.
+
+What you can do: click the profile name, **New profile**, **Battery saver**. It keeps the keys of the profile you are using and changes the rest:
+
+- Lights off, with the same switch as Fn+L. That also makes the wireless link save power, so the keyboard answers a little slower. Good for typing, not for games.
+- Deep sleep after 2 minutes without typing instead of 28. The first key press wakes the keyboard.
+- No effects drawn by the app, because they keep the wireless link busy.
+
+How much longer the battery lasts hasn't been measured yet. If you try it, please open an issue with your numbers.
 
 ## Not verified
 
@@ -129,6 +154,9 @@ The settings below are stored and read back correctly, but nobody has confirmed 
 
 **My MonsGeek FUN60 forgets its settings or profiles. Why?**
 Most likely the profile was switched by accident with Fn+G, H, J or K. Press Fn+G to go back to profile 1. Other causes are described under [Why](#why).
+
+**Can I change the polling rate?**
+Not on the FUN60 Ultra with firmware v306, with any software. See [Longer battery life](#longer-battery-life).
 
 **Can I use it instead of the MonsGeek driver?**
 On the FUN60 Ultra, yes, for everything listed above. It needs no login. Firmware updates still need the original driver.
@@ -150,7 +178,7 @@ Put them on the Fn layer, for example Fn+WASD. You can also make Caps Lock work 
 
 ## Related projects
 
-Not part of this project and not tested by it:
+Not part of this project and not tested by it. Their notes on the light commands helped with the FX page, thank you:
 
 - [monsgeek-akko-linux](https://github.com/echtzeit-solutions/monsgeek-akko-linux): Linux driver for MonsGeek and Akko magnetic keyboards
 - [sharkfin](https://github.com/dniminenn/sharkfin): Linux configurator for Attack Shark and other keyboards from the same manufacturer

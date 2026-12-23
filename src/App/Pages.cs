@@ -139,7 +139,7 @@ namespace OpenFun60 {
       int now = Environment.TickCount; bool watch = cfg.ShowPresses && kbHost.Visibility == Visibility.Visible && InFront && now - stayUntil < 0;
       if (!watch && !liveOn) { if (kv.Pressed.Count > 0) Update(null); else liveTimer.Stop(); /* nothing to show: no timer at all */ return; }
       if (liveBusy || s.Busy || !s.Connected) return; liveBusy = true; var kb = s.Kb;
-      try { var t = await Task.Run(() => kb.LiveTravel()); if (liveOn) travel = t; if (watch) Update(t); if (liveOn) kv.InvalidateVisual(); }
+      try { var shared = fx.Depth; var t = shared != null && now - fx.DepthAt < 250 ? shared : await Task.Run(() => kb.LiveTravel()); if (liveOn) travel = t; if (watch) Update(t); if (liveOn) kv.InvalidateVisual(); }
       catch (Exception) { if (!liveOn) stayUntil = Environment.TickCount; /* asleep: wait until somebody uses the window or a key again */ }
       liveBusy = false;
     }
@@ -150,6 +150,7 @@ namespace OpenFun60 {
       foreach (int i in until.Where(x => x.Value - now < 0).Select(x => x.Key).ToList()) until.Remove(i);
       if (!kv.Pressed.SetEquals(until.Keys)) { kv.Pressed.Clear(); foreach (int i in until.Keys) kv.Pressed.Add(i); kv.InvalidateVisual(); }
       if (fresh.Count == 0) return;
+      if (Page == "FX") { foreach (int i in fresh) fxPressed.Enqueue(i); return; }
       string m = Snap.Keys(s.Active, 0); Func<int, bool> isFn = i => (s.Edit.GetKey(m, i) & 0xFFFF) == 0x010A; int key = fresh.FirstOrDefault(i => !isFn(i)); if (key == 0) key = fresh[0]; int fn = hit.Where(i => i != key && isFn(i)) /* really held, not just still lit */.DefaultIfEmpty(-1).First();
       lastKey = key; string name = Labels.Spoken(key);
       if (fn >= 0) { uint v = s.Edit.GetKey(Snap.Fn(s.Edit["kbopt"][0] & 1, s.Edit["kbopt"][1] & 1), key); lastSaid = (Labels.Spoken(fn).ToLowerInvariant() == "fn" ? Labels.Spoken(fn) : "Fn (the " + Labels.Spoken(fn) + " key)") + " + " + name + ": " + (v == 0 ? "nothing assigned" : KeyValue.Name(v)); }
@@ -169,22 +170,23 @@ namespace OpenFun60 {
     static string[] Fx { get { return Edit.Effects; } }
     static readonly int[] FxOrder = { 0, 1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 23, 24, 20, 22, 21 };
     TextBlock darkNote; Color brush = Color.FromRgb(0x86, 0xA3, 0xFF);
-    void PaintKey(int i) { var p = s.Edit["pic"]; p[3 * i] = brush.R; p[3 * i + 1] = brush.G; p[3 * i + 2] = brush.B; Touch(); }
+    bool? paintOff;
+    /// <summary>Same rule as in the studio: a key that already has the colour is turned off, and dragging repeats what the first key got.</summary>
+    void PaintKey(int i, bool erase = false) { var p = s.Edit["pic"]; if (paintOff == null) paintOff = erase || p[3 * i] == LedColor.ToLed(brush.R) && p[3 * i + 1] == LedColor.ToLed(brush.G) && p[3 * i + 2] == LedColor.ToLed(brush.B); var c = paintOff.Value ? Colors.Black : brush; p[3 * i] = LedColor.ToLed(c.R); p[3 * i + 1] = LedColor.ToLed(c.G); p[3 * i + 2] = LedColor.ToLed(c.B); Touch(); }
     FrameworkElement LightPage() {
       var led = s.Edit["led"]; int fx = led[0]; bool own = fx == 13;
       var list = new ListBox { Height = 246 }; foreach (int f in FxOrder) list.Items.Add(Fx[f]); list.SelectedIndex = Array.IndexOf(FxOrder, fx); list.Loaded += (o, e) => { if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem); };
       list.SelectionChanged += (o, e) => { if (list.SelectedIndex < 0) return; int f = FxOrder[list.SelectedIndex]; Dispatcher.BeginInvoke((Action)(() => { Edit.SetEffect(s.Edit, f); Touch(); Build(); })); };
       var mid = V(Head("Effect settings"), Check("Lights on (same as Fn+L)", !Edit.LightsOff(s.Edit), b => { s.Edit["ledon"][0] = (byte)(b ? 0 : 1); Touch(); Build(); }, "The keyboard's master switch. When off, no effect or colour is visible."), Slide("Brightness", 0, 4, 1, led[2], v => v.ToString("0") + " of 4", v => { s.Edit["led"][2] = (byte)v; if (darkNote != null) darkNote.Visibility = v == 0 && s.Edit["led"][0] != 0 ? Visibility.Visible : Visibility.Collapsed; Touch(); }), Slide("Speed", 0, 4, 1, 4 - Math.Min(4, (int)led[1]), v => v.ToString("0") + " of 4", v => { s.Edit["led"][1] = (byte)(4 - v); Touch(); }));
-      if (fx == 4) mid.Children.Add(V(T("Direction", 12, true), Combo(new[] { "Right", "Left", "Down", "Up" }, Math.Min(3, led[3] >> 4), x => { var l = s.Edit["led"]; l[3] = (byte)(l[3] & 15 | x << 4); Touch(); }, "Direction")));
-      if (fx == 11) mid.Children.Add(V(T("Direction", 12, true), Combo(new[] { "Outward", "Inward" }, Math.Min(1, led[3] >> 4), x => { var l = s.Edit["led"]; l[3] = (byte)(l[3] & 15 | x << 4); Touch(); }, "Direction")));
+      var ways = Edit.Directions(fx); if (ways != null) mid.Children.Add(V(T("Direction", 12, true), Combo(ways, Math.Min(ways.Length - 1, led[3] >> 4), x => { var l = s.Edit["led"]; l[3] = (byte)(l[3] & 15 | x << 4); Touch(); }, "Direction")));
       if (fx == 20 || fx == 22) mid.Children.Add(M(T(live.Problem ?? "Follows whatever your PC is playing. OpenFun60 has to stay running (the tray is enough). Nothing is recorded.", 12, true), 0, 10, 0, 0));
       if (fx == 21) mid.Children.Add(M(T(live.Problem ?? "Shows the average colour of your main screen. OpenFun60 has to stay running (the tray is enough).", 12, true), 0, 10, 0, 0));
       var dark = M(T("Brightness is 0, so the lights stay off. Raise it to see this effect.", 12), 0, 8, 0, 0); dark.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB8, 0x5C)); dark.Visibility = led[2] == 0 && fx != 0 ? Visibility.Visible : Visibility.Collapsed; darkNote = dark; mid.Children.Add(dark);
       mid.Children.Add(M(T("Lighting is shared by all four profiles.", 12, true), 0, 12, 0, 0));
       FrameworkElement col;
-      if (own) col = V(Head("Paint keys"), ColorPicker(brush, c => brush = c), M(T("Click or drag across keys to colour them.", 12, true), 0, 8, 0, 8), H(M(Btn("Fill all", () => { foreach (var k in KeyValue.Layout) PaintKey(k.Index); }), 0, 0, 8, 0), Btn("Clear all", () => { Array.Clear(s.Edit["pic"], 0, 378); Touch(); })));
-      else { bool rainbow = (led[3] & 15) == 7; var pick = ColorPicker(Color.FromRgb(led[4], led[5], led[6]), c => { var l = s.Edit["led"]; l[4] = c.R; l[5] = c.G; l[6] = c.B; Touch(); }); pick.IsEnabled = !rainbow; pick.Opacity = rainbow ? .4 : 1; col = V(Head("Colour"), Check("Rainbow colours", rainbow, b => { var l = s.Edit["led"]; l[3] = (byte)(l[3] & 0xF0 | (b ? 7 : 8)); Touch(); Build(); }), pick); if (fx == 0 || fx == 3 || fx == 21) col.IsEnabled = false; }
-      return Cols(new[] { 1, 1.1, 1.3 }, V(Head("Effect"), list), mid, col);
+      if (own) col = V(Head("Paint keys"), ColorPicker(brush, c => brush = c), M(T("Click a key to colour it, click it again to turn it off. Drag to do several.", 12, true), 0, 8, 0, 8), H(M(Btn("Fill all", () => { paintOff = false; foreach (var k in KeyValue.Layout) PaintKey(k.Index); }), 0, 0, 8, 0), Btn("Clear all", () => { Array.Clear(s.Edit["pic"], 0, 378); Touch(); })));
+      else { bool rainbow = Edit.IsRainbow(led); var pick = ColorPicker(Color.FromRgb(LedColor.ToScreen(led[4]), LedColor.ToScreen(led[5]), LedColor.ToScreen(led[6])), c => { var l = s.Edit["led"]; l[4] = LedColor.ToLed(c.R); l[5] = LedColor.ToLed(c.G); l[6] = LedColor.ToLed(c.B); Touch(); }); pick.IsEnabled = !rainbow; pick.Opacity = rainbow ? .4 : 1; col = V(Head("Colour"), Check("Rainbow colours", rainbow, b => { var l = s.Edit["led"]; Edit.SetRainbow(l, b); Touch(); Build(); }), pick); if (fx == 0 || fx == 3 || fx == 21) col.IsEnabled = false; }
+      var main = Cols(new[] { 1, 1.1, 1.3 }, V(Head("Effect"), list), mid, col); return V(main, M(T("The FX page shows previews of all effects.", 12, true), 4, 12, 0, 0));
     }
     static StackPanel ColorPicker(Color c, Action<Color> set) {
       var sw = new Border { Height = 28, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(c), Margin = new Thickness(0, 0, 8, 0) }; var hex = new TextBox { Text = c.ToString().Substring(3), Width = 82, MaxLength = 6 }; System.Windows.Automation.AutomationProperties.SetName(hex, "Hex colour");
@@ -224,14 +226,16 @@ namespace OpenFun60 {
     static readonly int[] SleepV = { 0, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200 };
     static string SleepN(int v) { return v == 0 ? "Never" : v < 60 ? v + " seconds" : v % 60 != 0 ? v + " seconds" : v < 3600 ? v / 60 + " minute" + (v == 60 ? "" : "s") : v / 3600 + " hour" + (v == 3600 ? "" : "s"); }
     FrameworkElement SleepBox(string label, int off) { int cur = BitConverter.ToUInt16(s.Edit["sleep"], off); var v = SleepV.Concat(new[] { cur }).Distinct().OrderBy(x => x).ToList(); var c = Combo(v.Select(SleepN), v.IndexOf(cur), x => { Array.Copy(BitConverter.GetBytes((ushort)v[x]), 0, s.Edit["sleep"], off, 2); Touch(); }, label); c.Margin = new Thickness(0, 3, 0, 10); return V(T(label, 12, true), c); }
-    static readonly int[] FnProf = { 33, 39, 45, 51 };
+    bool AnyShortcut { get { return Enumerable.Range(0, 4).Any(p => Shortcuts.Of(s.Dev, p).Count > 0); } }
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static bool Autostart { get { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("OpenFun60") != null; } set { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("OpenFun60", "\"" + System.Reflection.Assembly.GetExecutingAssembly().Location + "\" --tray"); else k.DeleteValue("OpenFun60", false); } }
 
+    /// <summary>For people who switch profiles by accident. Shortcuts can be set again in the profile list.</summary>
+    Button RemoveShortcuts() { var b = Btn("Remove all profile shortcuts", async () => { if (MessageBox.Show(this, "Remove the Fn shortcuts of all profiles? You can then switch only in OpenFun60. Each one can be set again in the profile list.", "Remove shortcuts", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return; for (int p = 0; p < 4; p++) if (Shortcuts.Of(s.Dev, p).Count > 0 && !await s.SetShortcut(p, null, -1)) break; Build(); }); b.IsEnabled = AnyShortcut; b.ToolTip = "Against switching by accident, which makes your own keys seem to vanish"; return b; }
     FrameworkElement SettingsPage() {
-      var e = s.Edit; bool off = FnProf.All(i => e.GetKey("fn_s0_0", i) == 0);
+      var e = s.Edit;
       var a = V(Head("Protect my settings"),
-        Check("Turn off profile switching by Fn+G/H/J/K", off, b => { for (int n = 0; n < 4; n++) foreach (var m in new[] { "fn_s0_0", "fn_s0_1", "fn_s1_0", "fn_s1_1" }) s.Edit.SetKey(m, FnProf[n], b ? 0 : (uint)(8 | 4 << 16 | n << 24)); Touch(); }, "These combinations are easy to hit by accident and make all your shortcuts seem to vanish."),
+        M(RemoveShortcuts(), 0, 0, 0, 10),
         Check("Always return to " + ProfileNames.Say(cfg.LockProfile < 0 ? s.Active : cfg.LockProfile), cfg.LockProfile >= 0, b => { cfg.LockProfile = b ? s.Active : -1; cfg.Save(); Build(); }, "If the keyboard switches profile by itself, OpenFun60 switches back. Needs OpenFun60 in the tray."),
         Check("Restore lost settings automatically", cfg.AutoRestore, b => { cfg.AutoRestore = b; cfg.Save(); }, "On connect, compares the keyboard with its last saved state and puts back what is missing. Leave off if you also use another configurator."),
         M(Btn("Copy " + ProfileNames.Say(s.Active) + " to all profiles", CopyAll), 0, 4, 0, 6), T("Then an accidental switch changes nothing.", 12, true),
@@ -239,7 +243,7 @@ namespace OpenFun60 {
       var b2 = V(Head("Keyboard"), T("System", 12, true), M(Combo(new[] { "Windows", "Mac" }, e["kbopt"][0] & 1, x => { s.Edit["kbopt"][0] = (byte)x; Touch(); }, "System"), 0, 3, 0, 10),
         Slide("Rapid Trigger stability", 0, 4, 1, Math.Min(4, (int)e["kbopt"][3]), v => (v * 25).ToString("0") + "%", v => { s.Edit["kbopt"][3] = (byte)v; Touch(); }, "Higher filters out jitter, lower reacts faster."),
         Slide("Debounce", 0, 10, 1, Math.Min(10, (int)e["debounce"][0]), v => v.ToString("0"), v => { s.Edit["debounce"][0] = (byte)v; Touch(); }, "Raise only if a key types twice."), Slide("Low battery warning", 5, 50, 5, Math.Max(5, (int)e["lowbatt"][0]), v => v.ToString("0") + "%", v => { s.Edit["lowbatt"][0] = (byte)v; Touch(); }));
-      var c = V(Head("Sleep"), SleepBox("Lights off, Bluetooth", 0), SleepBox("Lights off, 2.4 GHz", 2), SleepBox("Deep sleep, Bluetooth", 4), SleepBox("Deep sleep, 2.4 GHz", 6));
+      var c = V(Head("Sleep on " + ProfileNames.Say(s.Active)), SleepBox("Lights off, Bluetooth", 0), SleepBox("Lights off, 2.4 GHz", 2), SleepBox("Deep sleep, Bluetooth", 4), SleepBox("Deep sleep, 2.4 GHz", 6));
       var d = V(Head("App"), Check("Start with Windows (in the tray)", !s.Fake && Autostart, b => { if (!s.Fake) Autostart = b; }), Check("Show the keys I press on the on-screen keyboard", cfg.ShowPresses, b => { cfg.ShowPresses = b; cfg.Save(); Stay(); lastSaid = ""; lastKey = -1; ClearPresses(); }, "Only while this window is in front. Nothing is recorded. Uses a little more keyboard battery over the dongle."), Check("Keep running in the tray when closed", cfg.CloseToTray, b => { cfg.CloseToTray = b; cfg.Save(); }), T("OpenFun60 has no account, no telemetry and no network access. It doesn't include firmware flashing.", 12, true));
       var g = Cols(new[] { 1.35, 1, 1 }, a, b2, c); var bottom = Card(d); bottom.Margin = new Thickness(0, 12, 0, 0); return V(g, bottom);
     }
@@ -254,7 +258,7 @@ namespace OpenFun60 {
     void Rename(int p) {
       var box = new TextBox { Text = ProfileNames.Has(p) ? ProfileNames.Say(p) : "", MaxLength = ProfileNames.MaxLength, Margin = new Thickness(0, 6, 0, 0) }; System.Windows.Automation.AutomationProperties.SetName(box, "Profile name"); var err = T("", 12); err.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x9A));
       var w = new Window { Owner = this, Title = "Rename profile " + (p + 1), Width = 340, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = R("Panel"), Foreground = R("Text"), FontFamily = FontFamily, FontSize = 13 };
-      Action ok = () => { try { ProfileNames.Set(p, box.Text); w.Close(); } catch (ArgumentException ex) { err.Text = ex.Message; } catch (IOException ex) { err.Text = ex.Message; } };
+      Action ok = () => { try { if (box.Text.Trim() != "") Shelf.Clean(box.Text, ProfileNames.Plain(p) ?? "Profile " + (p + 1)); ProfileNames.Set(p, box.Text); w.Close(); } catch (ArgumentException ex) { err.Text = ex.Message; } catch (IOException ex) { err.Text = ex.Message; } };
       box.KeyDown += (o, e) => { if (e.Key == Key.Enter) { e.Handled = true; ok(); } else if (e.Key == Key.Escape) w.Close(); };
       w.Content = M(V(T("Name for profile " + (p + 1) + " (leave empty for the number)"), box, err, M(H(M(Btn("Rename", ok, true), 0, 0, 8, 0), Btn("Cancel", () => w.Close())), 0, 10, 0, 0)), 18, 16, 18, 18);
       w.Loaded += (o, e) => { box.Focus(); box.SelectAll(); }; w.ShowDialog(); builtFor = null; Refresh();

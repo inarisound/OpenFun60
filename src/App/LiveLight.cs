@@ -37,16 +37,16 @@ namespace OpenFun60 {
         var en = (IMMDeviceEnumerator)new MMDeviceEnumerator(); IMMDevice dev; Check(en.GetDefaultAudioEndpoint(0, 1, out dev)); var iid = typeof(IAudioClient).GUID; object o; Check(dev.Activate(ref iid, 23, IntPtr.Zero, out o)); ac = (IAudioClient)o;
         Check(ac.GetMixFormat(out fmt)); int ch = Marshal.ReadInt16(fmt, 2), rate = Marshal.ReadInt32(fmt, 4), bits = Marshal.ReadInt16(fmt, 14); if (bits != 32) throw new Exception("Unsupported audio format (" + bits + " bit).");
         var none = Guid.Empty; Check(ac.Initialize(0, 0x20000, 2000000, 0, fmt, ref none)); var cid = typeof(IAudioCaptureClient).GUID; Check(ac.GetService(ref cid, out o)); var cc = (IAudioCaptureClient)o; Check(ac.Start());
-        const int N = 1024; var ring = new float[N]; int pos = 0; var re = new double[N]; var im = new double[N]; var smooth = new double[32]; double peak = 1; var tmp = new float[0]; bool silent = false;
+        const int N = 1024; var ring = new float[N]; int pos = 0; var re = new double[N]; var im = new double[N]; var smooth = new double[16]; double peak = 1; var tmp = new float[0]; bool silent = false;
         while (!stop) {
           Thread.Sleep(33); int n; Check(cc.GetNextPacketSize(out n)); bool any = false;
           while (n > 0) { IntPtr p; int fr, fl; long a, b; Check(cc.GetBuffer(out p, out fr, out fl, out a, out b)); if (tmp.Length < fr * ch) tmp = new float[fr * ch]; Marshal.Copy(p, tmp, 0, fr * ch); for (int i = 0; i < fr; i++) { float v = 0; if ((fl & 2) == 0) for (int c = 0; c < ch; c++) v += tmp[i * ch + c]; ring[pos] = v / ch; pos = (pos + 1) % N; } any = true; Check(cc.ReleaseBuffer(fr)); Check(cc.GetNextPacketSize(out n)); }
           if (!any) Array.Clear(ring, 0, N);
           for (int i = 0; i < N; i++) { re[i] = ring[(pos + i) % N] * (.5 - .5 * Math.Cos(2 * Math.PI * i / N)); im[i] = 0; }
-          Fft(re, im); var outb = new byte[32]; double top = 0; bool zero = true;
-          for (int k = 0; k < 32; k++) { double f0 = 50 * Math.Pow(240, k / 32.0), f1 = 50 * Math.Pow(240, (k + 1) / 32.0); int i0 = Math.Max(1, (int)(f0 * N / rate)), i1 = Math.Min(N / 2 - 1, Math.Max(i0, (int)(f1 * N / rate))); double m = 0; for (int i = i0; i <= i1; i++) m = Math.Max(m, Math.Sqrt(re[i] * re[i] + im[i] * im[i])); m *= 1 + k / 12.0; top = Math.Max(top, m); smooth[k] = Math.Max(m, smooth[k] * .72); }
+          Fft(re, im); var outb = new byte[16]; double top = 0; bool zero = true;
+          for (int k = 0; k < 16; k++) { double f0 = 50 * Math.Pow(240, k / 16.0), f1 = 50 * Math.Pow(240, (k + 1) / 16.0); int i0 = Math.Max(1, (int)(f0 * N / rate)), i1 = Math.Min(N / 2 - 1, Math.Max(i0, (int)(f1 * N / rate))); double m = 0; for (int i = i0; i <= i1; i++) m = Math.Max(m, Math.Sqrt(re[i] * re[i] + im[i] * im[i])); m *= 1 + k / 12.0; top = Math.Max(top, m); smooth[k] = Math.Max(m, smooth[k] * .72); }
           peak = Math.Max(2, Math.Max(top, peak * .995));
-          for (int k = 0; k < 32; k++) { outb[k] = (byte)Math.Min(15, 15 * Math.Pow(smooth[k] / peak, .7)); if (outb[k] > 0) zero = false; }
+          for (int k = 0; k < 16; k++) { outb[k] = (byte)Math.Min(5, Math.Round(5 * Math.Pow(smooth[k] / peak, .7))); if (outb[k] > 0) zero = false; }
           if (!(zero && silent)) send(outb); silent = zero;
         }
         ac.Stop();

@@ -45,7 +45,7 @@ namespace OpenFun60 {
       e[Snap.Macro(slot)] = b; if (slot > 0) e[Snap.Macro(slot / 2)] = (byte[])b.Clone();
     }
     public static void SetEffect(Snap e, int f) {
-      var l = e["led"]; bool was = l[0] == 13; l[0] = (byte)f;
+      var l = e["led"]; bool was = l[0] == 13, rainbow = IsRainbow(l), music = Music(l); if (l[0] != f) l[3] &= 15; l[0] = (byte)f; if (music != Music(l)) { l[3] = 0; SetRainbow(l, rainbow); }
       if (f == 13) { l[3] = 0; l[4] = 0; l[5] = 200; l[6] = 200; } else if (was) { l[3] = 7; l[4] = l[5] = l[6] = 180; }
     }
 
@@ -62,10 +62,16 @@ namespace OpenFun60 {
         case 7: int o = e[Snap.Mag(p, 9)][i]; return "snap, paired with " + (o < 126 ? KeyName(o) : "nothing"); default: return "mode " + Mode(e, p, i);
       }
     }
+    /// <summary>What the high half of byte 4 means for an effect, in the keyboard's order. Null = nothing to choose.</summary>
+    public static string[] Directions(int effect) { switch (effect) { case 4: return new[] { "Right", "Left", "Down", "Up" }; case 7: return new[] { "Zigzag", "Spiral" }; case 11: return new[] { "Outward", "Inward" }; case 12: return new[] { "Right", "Left" }; case 15: return new[] { "Anticlockwise", "Clockwise" }; default: return null; } }
+    /// <summary>The music effects number their colour choice differently: 4 is one colour and everything else rainbow. Elsewhere 7 is rainbow and 8 one colour.</summary>
+    static bool Music(byte[] l) { return l[0] == 20 || l[0] == 22; }
+    public static bool IsRainbow(byte[] l) { return Music(l) ? (l[3] & 15) != 4 : (l[3] & 15) == 7; }
+    public static void SetRainbow(byte[] l, bool on) { l[3] = (byte)(l[3] & 0xF0 | (Music(l) ? on ? 0 : 4 : on ? 7 : 8)); }
     /// <summary>The keyboard's master switch, also toggled by Fn+L. 1 means off, whatever effect and brightness are set.</summary>
     public static bool LightsOff(Snap e) { return e.Has("ledon") && e["ledon"][0] == 1; }
     public static string LightText(Snap e) {
-      var l = e["led"]; string c = l[0] == 13 || l[0] == 0 || l[0] == 3 || l[0] == 21 ? "" : (l[3] & 15) == 7 ? ", rainbow" : ", colour #" + l[4].ToString("X2") + l[5].ToString("X2") + l[6].ToString("X2");
+      var l = e["led"]; string c = l[0] == 13 || l[0] == 0 || l[0] == 3 || l[0] == 21 ? "" : IsRainbow(l) ? ", rainbow" : ", colour " + LedColor.Text(l, 4);
       return (l[0] < Effects.Length ? Effects[l[0]] : "effect " + l[0]) + ", brightness " + l[2] + " of 4, speed " + (4 - Math.Min(4, (int)l[1])) + " of 4" + c + (LightsOff(e) ? " (lights are switched off, as with fn+L)" : l[2] == 0 && l[0] != 0 ? " (brightness 0: lights are dark)" : "");
     }
     static string MacroText(Snap e, int slot) { int rep; var ev = Macros.Decode(e[Snap.Macro(slot)], out rep); return ev.Count == 0 ? "empty" : rep + "x: " + string.Join(" ", ev.Where(x => x.Down).Take(24).Select(x => KeyValue.Hid.ContainsKey(x.Hid) ? KeyValue.Hid[x.Hid] : "?")) + (ev.Count(x => x.Down) > 24 ? " ..." : ""); }

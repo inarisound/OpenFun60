@@ -12,22 +12,22 @@ using System.Windows.Threading;
 
 namespace OpenFun60 {
   public sealed partial class MainWindow : Window {
-    readonly Session s; readonly Settings cfg; readonly LiveLight live;
+    readonly Session s; readonly Settings cfg; readonly LiveLight live; readonly EffectRunner fx;
     readonly KeyboardView kv = new KeyboardView(); readonly ContentControl page = new ContentControl(); readonly Border kbHost, banner, layerHost;
     readonly TextBlock status = T("", 13), bannerText = T("", 13), pending = T("", 13); readonly WrapPanel bannerButtons = new WrapPanel(); readonly StackPanel profiles = H(), layers = H(), lastRow = H(); readonly TextBlock lastText = T("", 13); readonly ProgressBar bar;
     readonly Button save, discard, pick; readonly TextBlock empty = T("", 15); readonly Grid work = new Grid(); readonly List<RadioButton> navs = new List<RadioButton>();
-    public string Page = "Keys"; int layer; Snap builtFor; int builtProfile = -1; bool vendor; readonly DispatcherTimer vendorTimer, liveTimer; bool liveOn, liveBusy; int[] travel; bool calibrating;
+    public string Page = "Keys"; int layer; Snap builtFor; int builtProfile = -1; bool vendor; readonly DispatcherTimer vendorTimer, liveTimer, fxTimer; bool liveOn, liveBusy; int[] travel; bool calibrating;
 
-    public MainWindow(Session s, Settings cfg, LiveLight live) {
-      this.s = s; this.cfg = cfg; this.live = live;
-      Title = "OpenFun60"; Width = 1120; Height = 820; MinWidth = 980; MinHeight = 640; Background = R("Bg"); Foreground = R("Text"); FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+    public MainWindow(Session s, Settings cfg, LiveLight live, EffectRunner fx) {
+      this.fx = fx; this.s = s; this.cfg = cfg; this.live = live;
+      Title = "OpenFun60"; Width = 1120; Height = 820; MinWidth = 1030; MinHeight = 640; Background = R("Bg"); Foreground = R("Text"); FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;
       Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/app.ico")); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
       if (Height > SystemParameters.WorkArea.Height) Height = SystemParameters.WorkArea.Height - 20;
 
       var root = new DockPanel(); Content = root;
       var top = new DockPanel { Margin = new Thickness(18, 12, 18, 8) }; DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-      var nav = H(); foreach (var n in new[] { "Keys", "Performance", "Lighting", "Macros", "Settings", "Backups" }) { string id = n; var r = Radio(n, "nav", n == Page, () => Go(id)); navs.Add(r); nav.Children.Add(r); }
-      top.Children.Add(nav); DockPanel.SetDock(profiles, Dock.Right); profiles.HorizontalAlignment = HorizontalAlignment.Right; top.Children.Add(profiles);
+      var nav = H(); foreach (var n in new[] { "Keys", "Performance", "Lighting", "FX", "Macros", "Settings", "Backups" }) { string id = n; var r = Radio(n, "nav", n == Page, () => Go(id)); navs.Add(r); nav.Children.Add(r); }
+      top.Children.Add(nav); DockPanel.SetDock(profiles, Dock.Right); profiles.HorizontalAlignment = HorizontalAlignment.Right; ProfileButton(); top.Children.Add(profiles);
 
       var foot = new Border { Background = R("Panel"), Padding = new Thickness(18, 9, 18, 9) }; DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
       var fd = new DockPanel(); foot.Child = fd; save = Btn("Save to keyboard", async () => await s.Apply(), true); discard = Btn("Discard", () => s.Discard()); save.Margin = new Thickness(8, 0, 0, 0);
@@ -42,18 +42,19 @@ namespace OpenFun60 {
       layerHost = new Border { Child = lr, Margin = new Thickness(18, 0, 18, 6) };
       kbHost = new Border { Child = kv, Background = R("Panel"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 12, 12, 8), Margin = new Thickness(18, 0, 18, 10) };
       SizeChanged += (o, e) => kbHost.MaxHeight = Math.Max(190, Math.Min(400, ActualHeight - 500));
-      var col = new DockPanel(); DockPanel.SetDock(layerHost, Dock.Top); DockPanel.SetDock(kbHost, Dock.Top); col.Children.Add(layerHost); col.Children.Add(kbHost);
+      fxHost = new Border { Margin = new Thickness(18, 0, 18, 10) }; DockPanel.SetDock(fxHost, Dock.Top); var col = new DockPanel(); DockPanel.SetDock(layerHost, Dock.Top); DockPanel.SetDock(kbHost, Dock.Top); col.Children.Add(layerHost); col.Children.Add(kbHost); col.Children.Add(fxHost);
       col.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(18, 0, 18, 12), Focusable = false }); work.Children.Add(col); var g = new Grid(); g.Children.Add(empty); g.Children.Add(work); root.Children.Add(g);
 
-      kv.Look = Look; kv.SelectionChanged += () => Build(); kv.Painted += PaintKey; kv.Select(new[] { 9 });
-      Activated += (o, e) => Dispatcher.BeginInvoke((Action)(() => s.WindowActive = InFront), DispatcherPriority.Background); Deactivated += (o, e) => s.WindowActive = false; Closed += (o, e) => s.WindowActive = false; Action ch = () => Refresh(); s.Changed += ch; PreviewKeyDown += SeenDown; PreviewKeyUp += SeenUp; PreviewKeyDown += OnRecordDown; PreviewKeyUp += OnRecordUp; Activated += (o, e) => Stay(); PreviewMouseMove += (o, e) => { Stay(); if (!s.WindowActive && InFront) s.WindowActive = true; }; Deactivated += (o, e) => { osDown.Clear(); ClearPresses(); }; Deactivated += (o, e) => StopRecording();
+      kv.Look = Look; kv.SelectionChanged += () => Build(); kv.Painted += (i, erase) => { if (Studio) StudioPaint(i, erase); else PaintKey(i, erase); }; kv.PaintStarted += () => { if (Studio) StrokeBegins(); else paintOff = null; }; kv.PaintEnded += () => { if (Studio) Build(); }; PreviewKeyDown += StudioKeys; kv.Select(new[] { 9 });
+      Activated += (o, e) => Dispatcher.BeginInvoke((Action)(() => s.WindowActive = InFront), DispatcherPriority.Background); Deactivated += (o, e) => s.WindowActive = false; Closed += (o, e) => s.WindowActive = false; Action fc = () => { if (Page == "FX") { builtFor = null; Refresh(); } }; fx.Changed += fc; Closed += (o, e) => fx.Changed -= fc; Action ch = () => Refresh(); s.Changed += ch; PreviewKeyDown += SeenDown; PreviewKeyUp += SeenUp; PreviewKeyDown += OnRecordDown; PreviewKeyUp += OnRecordUp; Activated += (o, e) => Stay(); PreviewMouseMove += (o, e) => { Stay(); if (!s.WindowActive && InFront) s.WindowActive = true; }; Deactivated += (o, e) => { osDown.Clear(); ClearPresses(); }; Deactivated += (o, e) => StopRecording();
       vendorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; vendorTimer.Tick += (o, e) => { if (InFront) CheckVendor(); else s.WindowActive = false; }; vendorTimer.Start(); Activated += (o, e) => CheckVendor(); CheckVendor();
-      liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) }; liveTimer.Tick += (o, e) => LiveTick();
-      Closed += (o, e) => { s.Changed -= ch; vendorTimer.Stop(); liveTimer.Stop(); SetLive(false); if (calibrating) { calibrating = false; EndCalibration(); } };
+      liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) }; liveTimer.Tick += (o, e) => LiveTick(); fxTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) }; fxTimer.Tick += (o, e) => FxTick(); Activated += (o, e) => FxWatch();
+      Closed += (o, e) => { s.Changed -= ch; vendorTimer.Stop(); liveTimer.Stop(); fxTimer.Stop(); SetLive(false); if (calibrating) { calibrating = false; EndCalibration(); } };
       Refresh();
     }
     async void CheckVendor() { if (s.Fake) return; bool v = await Task.Run(() => Store.VendorRunning()); if (v != vendor) { vendor = v; Refresh(); } }
     public bool CanClose() {
+      if (EditorOpen && dirty) { var a = MessageBox.Show(this, "The " + Thing + " you are making isn't saved yet. Close without saving it?", "Not saved yet", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No); if (a != MessageBoxResult.Yes) return false; }
       if (s.Pending.Count == 0) return true;
       var r = MessageBox.Show(this, "You have changes that aren't on the keyboard yet. Close and discard them?", "Unsaved changes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
       if (r == MessageBoxResult.Yes) { s.Discard(); return true; } return false;
@@ -89,10 +90,10 @@ namespace OpenFun60 {
       pending.Text = !on || pend.Count == 0 ? "" : "Not saved yet: " + string.Join(", ", pend.Select(Snap.Friendly).Distinct().Take(2)) + (pend.Select(Snap.Friendly).Distinct().Count() > 2 ? " and more" : "");
       bar.Visibility = s.Busy ? Visibility.Visible : Visibility.Collapsed; bar.Value = s.Progress;
       string bat = s.Percent >= 0 ? "Battery " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : "") + "   " : "";
-      status.Text = s.Busy ? s.BusyText : !on ? "Not connected" : pending.Text != "" ? bat : bat + (s.Info ?? "Connected " + (s.Kb.Wireless ? "wirelessly (2.4 GHz)" : "by USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X"));
+      string facts = !on ? "" : bat + (s.Kb.Wireless ? "Wireless 2.4 GHz" : "USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X");
+      status.Text = !on ? s.Busy ? s.BusyText : "Not connected" : facts + (s.Busy ? "   " + s.BusyText : s.Info != null && pending.Text == "" ? "   " + s.Info : ""); status.ToolTip = status.Text;
 
-      profiles.Children.Clear();
-      if (on) for (int i = 0; i < 4; i++) { int p = i; var r = Radio(ProfileNames.Say(i), "prof", s.Active == i, async () => await s.SelectProfile(p)); r.IsEnabled = !s.Busy; r.ToolTip = "Profile " + (i + 1) + ". On the keyboard: Fn+" + "GHJK"[i] + ". Right-click to rename."; r.MouseRightButtonUp += (o, e) => { e.Handled = true; Rename(p); }; profiles.Children.Add(r); }
+      ProfileState(on);
 
       bannerButtons.Children.Clear(); banner.Visibility = Visibility.Visible; banner.Background = new SolidColorBrush(Color.FromRgb(0x4A, 0x38, 0x1C));
       if (s.Error != null) { bannerText.Text = s.Error; banner.Background = new SolidColorBrush(Color.FromRgb(0x55, 0x26, 0x2B)); bannerButtons.Children.Add(Btn("Dismiss", () => { s.Error = null; Refresh(); })); }
@@ -114,11 +115,11 @@ namespace OpenFun60 {
 
     void Build() {
       if (!s.Connected || s.Edit == null) return;
-      builtFor = s.Edit; builtProfile = s.Active; kv.Paint = Page == "Lighting" && s.Edit["led"][0] == 13; kv.Multi = Page == "Performance"; kv.ShowSelection = Page != "Lighting";
+      builtFor = s.Edit; builtProfile = s.Active; kv.Paint = Studio || Page == "Lighting" && s.Edit["led"][0] == 13; kv.Multi = Page == "Performance"; kv.ShowSelection = Page == "Keys" || Page == "Performance"; kv.ShowPressed = Page != "FX";
       if (!kv.Multi && kv.Selected.Count != 1 && Page == "Keys") { int f = kv.Selected.Count > 0 ? kv.Selected.Min() : 9; kv.Selected.Clear(); kv.Selected.Add(f); }
-      bool board = Page == "Keys" || Page == "Performance" || Page == "Lighting"; kbHost.Visibility = board ? Visibility.Visible : Visibility.Collapsed; layerHost.Visibility = board && (Page == "Keys" || cfg.ShowPresses) ? Visibility.Visible : Visibility.Collapsed; layers.Visibility = Page == "Keys" ? Visibility.Visible : Visibility.Collapsed; lastRow.Visibility = cfg.ShowPresses ? Visibility.Visible : Visibility.Collapsed; ShowLast();
+      bool board = Page == "FX" || Page == "Keys" || Page == "Performance" || Page == "Lighting"; kbHost.Visibility = board ? Visibility.Visible : Visibility.Collapsed; fxHost.Visibility = Page == "FX" ? Visibility.Visible : Visibility.Collapsed; layerHost.Visibility = Page != "FX" && board && (Page == "Keys" || cfg.ShowPresses) ? Visibility.Visible : Visibility.Collapsed; layers.Visibility = Page == "Keys" ? Visibility.Visible : Visibility.Collapsed; lastRow.Visibility = cfg.ShowPresses ? Visibility.Visible : Visibility.Collapsed; ShowLast();
       layers.Children.Clear(); string[] ln = { "Normal layer", "Fn layer (Windows)", "Fn layer (Mac)" }; for (int i = 0; i < 3; i++) { int l = i; layers.Children.Add(Radio(ln[i], "layer", layer == i, () => { layer = l; Build(); })); }
-      switch (Page) { case "Keys": page.Content = KeysPage(); break; case "Performance": page.Content = PerfPage(); break; case "Lighting": page.Content = LightPage(); break; case "Macros": page.Content = MacroPage(); break; case "Settings": page.Content = SettingsPage(); break; default: page.Content = BackupPage(); break; }
+      switch (Page) { case "Keys": page.Content = KeysPage(); break; case "Performance": page.Content = PerfPage(); break; case "Lighting": page.Content = LightPage(); break; case "FX": page.Content = FxPage(); break; case "Macros": page.Content = MacroPage(); break; case "Settings": page.Content = SettingsPage(); break; default: page.Content = BackupPage(); break; }
       kv.InvalidateVisual();
     }
 
@@ -129,16 +130,18 @@ namespace OpenFun60 {
     static readonly string[] ModeNames = { "Normal", "", "DKS", "Tap-hold", "Toggle", "Toggle", "", "Snap" };
     KeyVis Look(KeyInfo k) {
       string cap = Labels.Printed(k.Index); var v = new KeyVis { Main = cap }; if (!s.Connected || s.Edit == null) return v; int i = k.Index; var e = s.Edit;
+      if (Studio) { StudioLook(i, k.Row, v); return v; }
+      if (Page == "FX") { var c = fxPaint == null ? null : fxPaint.Pixel(LightGrid.Column(i), k.Row); v.Fill = FxThumb.Glow(Color.FromRgb(0x24, 0x28, 0x30), c); return v; }
       if (Page == "Performance") {
         int m = e[Mg(7)][i], b = m & 127; bool rt = (m & 128) != 0; v.Sub = b < 8 && b > 0 ? ModeNames[b] : Mm(e.U16(Mg(0), i)) + (rt ? " RT" : ""); if (rt) v.Fill = Color.FromRgb(0x2A, 0x3D, 0x5E); if (b != 0) v.Fill = Color.FromRgb(0x4A, 0x35, 0x5E);
         foreach (int sub in new[] { 0, 1, 2, 3, 4, 6 }) if (e.U16(Mg(sub), i) != s.Dev.U16(Mg(sub), i)) v.Changed = true; foreach (int sub in new[] { 5, 7, 9 }) if (e[Mg(sub)][i] != s.Dev[Mg(sub)][i]) v.Changed = true;
         if (liveOn && travel != null) v.Level = travel[i] / 340.0; return v;
       }
-      if (Page == "Lighting") { var p = e["pic"]; if (e["led"][0] == 13) v.Fill = Color.FromRgb(p[3 * i], p[3 * i + 1], p[3 * i + 2]); else if (e["led"][0] != 0 && (e["led"][3] & 15) == 8) v.Fill = Color.FromRgb(e["led"][4], e["led"][5], e["led"][6]); return v; }
+      if (Page == "Lighting") { var p = e["pic"]; if (e["led"][0] == 13) v.Fill = Color.FromRgb(LedColor.ToScreen(p[3 * i]), LedColor.ToScreen(p[3 * i + 1]), LedColor.ToScreen(p[3 * i + 2])); else if (e["led"][0] != 0 && !Edit.IsRainbow(e["led"])) v.Fill = Color.FromRgb(LedColor.ToScreen(e["led"][4]), LedColor.ToScreen(e["led"][5]), LedColor.ToScreen(e["led"][6])); return v; }
       uint val = e.GetKey(Map, i); v.Changed = val != s.Dev.GetKey(Map, i);
       uint fac = layer == 0 ? KeyValue.Factory(i) : 0;
       if (layer == 0) { if (Labels.Has(i)) { string does = KeyValue.Name(val); if (does.ToLowerInvariant() != cap.ToLowerInvariant()) v.Sub = does; if (val != fac) v.Fill = Color.FromRgb(0x33, 0x42, 0x6F); } else if (val != fac) { v.Main = KeyValue.Name(val); v.Sub = cap; v.Fill = Color.FromRgb(0x33, 0x42, 0x6F); } }
-      else if (val != 0) { v.Main = KeyValue.Name(val).Replace("Bluetooth", "BT").Replace("Profile ", "Prof ").Replace("Volume", "Vol").Replace("Light: ", ""); v.Sub = cap; v.Fill = Color.FromRgb(0x33, 0x42, 0x6F); } else v.Fill = Color.FromRgb(0x22, 0x25, 0x2D);
+      else if (val != 0) { v.Main = Shortcuts.Opens(e, i) ?? KeyValue.Name(val).Replace("Bluetooth", "BT").Replace("Profile ", "Prof ").Replace("Volume", "Vol").Replace("Light: ", ""); v.Sub = cap; v.Fill = Color.FromRgb(0x33, 0x42, 0x6F); } else v.Fill = Color.FromRgb(0x22, 0x25, 0x2D);
       return v;
     }
     static string Mm(double v) { return (v / 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture); }

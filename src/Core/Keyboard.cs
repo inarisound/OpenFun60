@@ -236,7 +236,28 @@ namespace OpenFun60 {
       }, Snap.Macro(slot));
     }
 
+    /// <summary>Changes single keys of the Fn layer in use and checks just those, which is much faster than going through whole layers.</summary>
+    public void WriteFnKeys(IEnumerable<Tuple<string, int, uint>> keys) {
+      if (!Model.Current.Allowed) throw new DeviceException(Model.Current.Why + " Changes stay off until its owner allows them in the OpenFun60 app. Nothing was written.");
+      Io(() => {
+        var left = keys.ToList(); int used = ReadItem("kbopt")[1] & 1; if (left.Any(k => k.Item1[6] - '0' != used)) throw new DeviceException("Another Fn layer is in use now. Try again."); for (int n = 0; n < 4 && left.Count > 0; n++) {
+          foreach (var k in left) { W(Join(new byte[] { 0x10, (byte)(k.Item1[4] - '0'), (byte)(k.Item1[6] - '0'), (byte)k.Item2 }, BitConverter.GetBytes(k.Item3), 0, 4)); Wait(30); } Wait(n == 0 ? 250 : 600);
+          var pages = new Dictionary<string, byte[]>(); left = left.Where(k => { int g = k.Item2 * 4 / 64; string id = k.Item1 + g; byte[] p; if (!pages.TryGetValue(id, out p)) pages[id] = p = QRaw(true, 0x90, (byte)(k.Item1[4] - '0'), (byte)(k.Item1[6] - '0'), 0xFF, (byte)g); return BitConverter.ToUInt32(p, k.Item2 * 4 % 64) != k.Item3; }).ToList();
+        } if (left.Count > 0) throw new DeviceException("The Fn keys could not be changed: the keyboard still reports the old ones.");
+      });
+    }
+    /// <summary>
+    /// The firmware changes a key in its working copy of the Fn layer in use, and then saves that copy as the layer named in the command. So
+    /// a key written to the other layer would replace all of it with the one in use. That layer has to be in use while it is written.
+    /// </summary>
+    void InFnLayer(int index, Action write) {
+      var was = ReadItem("kbopt"); if ((was[1] & 1) == index) { write(); return; } var o = (byte[])was.Clone(); o[1] = (byte)(o[1] & ~1 | index);
+      try { WriteItem("kbopt", o); Wait(250); write(); } finally { for (int n = 0; ; n++) try { WriteItem("kbopt", was); break; } catch (DeviceException) when (n < 4) { Thread.Sleep(400); } Wait(250); }
+    }
     void WriteItem(string k, byte[] w) {
+      if (k.StartsWith("fn_s")) { InFnLayer(k[6] - '0', () => WriteOne(k, w)); return; } WriteOne(k, w);
+    }
+    void WriteOne(string k, byte[] w) {
       Verified(Snap.Friendly(k), () => ReadItem(k), w, cur => {
         if (k.StartsWith("fn_s")) { foreach (int i in Changed(cur, w, 4)) { W(Join(new byte[] { 0x10, (byte)(k[4] - '0'), (byte)(k[6] - '0'), (byte)i }, w, i * 4, 4)); Wait(30); } return; }
         switch (k) {
@@ -285,11 +306,18 @@ namespace OpenFun60 {
 
     // ---------------------------------------------------------------- live features
     public void ScreenColor(byte r, byte g, byte b) { Io(() => { var d = t as DongleTransport; if (d != null) d.Live(Packet(new byte[] { 0x0E, r, g, b }, 7), 8); else W(0x0E, r, g, b); }); }
-    public void AudioBands(byte[] b32) {
-      var d = t as DongleTransport;
-      // Over the air two 4-bit bands share a byte, so the packet stays short.
-      if (d != null) { var m = new byte[64]; m[0] = 0x0D; for (int i = 0; i < 16; i++) m[i + 1] = (byte)(b32[2 * i] & 15 | b32[2 * i + 1] << 4); Io(() => d.Live(m, 16)); return; }
-      Io(() => t.Set(Packet(Join(new byte[] { 0x0D }, b32, 0, 32), 7)));
+    byte[] tables;
+    /// <summary>Shows any colours, see FreeLight. The effect "Light on press" must be selected. all = also what should still be there, because pressed keys change it.</summary>
+    public void Free(byte[] rgb, bool all) {
+      if (!FreeLight.Fits(Id, Firmware)) throw new DeviceException("Free drawing only works with the firmware it was made for (v306 of the FUN60 Ultra)."); if (!FreeLight.Allowed) throw new DeviceException("Free drawing has to be allowed in the OpenFun60 app first.");
+      var now = FreeLight.Tables(rgb); foreach (var m in FreeLight.Commands(all ? null : tables, now)) { var x = m; Io(() => W(x)); } tables = now;
+    }
+    /// <summary>16 levels for modes 20 and 22, see LightGrid. The keyboard drops values above 5 by radio, and by cable they would read past its tables.</summary>
+    public void Levels(byte[] v16) {
+      var v = v16.Select(x => Math.Min((byte)5, x)).ToArray(); var d = t as DongleTransport;
+      // Over the air two levels share a byte and there is no checksum, because it would replace a level.
+      if (d != null) { var m = new byte[64]; m[0] = 0x0D; for (int i = 0; i < 8; i++) m[i + 1] = (byte)(v[2 * i] | v[2 * i + 1] << 4); Io(() => d.Live(m, 16)); return; }
+      Io(() => t.Set(Packet(Join(new byte[] { 0x0D }, v, 0, 16), 7)));
     }
     public void TravelReport(bool on) { Io(() => W(0x1B, (byte)(on ? 1 : 0))); }
     /// <summary>Step 1: released position (hands off for 2 s). Step 2 starts: press every key fully, then call CalibrationEnd.</summary>

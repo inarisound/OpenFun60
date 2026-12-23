@@ -12,7 +12,7 @@ namespace OpenFun60 {
     public readonly Dictionary<int, byte[]>[] Mag = new Dictionary<int, byte[]>[4];
     public readonly byte[][] Dks = new byte[4][];
     public byte[] Led = { 1, 4, 0, 7, 180, 180, 180 }, Pic = new byte[384], Sleep = { 0x2c, 1, 0x2c, 1, 0x90, 6, 0x90, 6 }, KbOpt = new byte[6], LedOn = new byte[2];
-    public byte[] Switch = new byte[128]; public byte Debounce, LowBatt = 30; public int Writes; public readonly int[] Depth = new int[128]; public byte[] LastLive;
+    public byte[] Switch = new byte[128]; public readonly byte[] Tables = new byte[FreeLight.Size]; public byte Debounce, LowBatt = 30; public int Writes; public readonly int[] Depth = new int[128]; public byte[] LastLive;
     byte[] req = new byte[64];
 
     public FakeTransport(int id = 2307) {
@@ -50,9 +50,11 @@ namespace OpenFun60 {
         case 6: Debounce = r[1]; Commit(); break;
         case 2: LowBatt = r[1]; Commit(); break;
         case 0x11: Array.Copy(r, 8, Sleep, 0, 8); Commit(); break;
-        case 0x0C: if (r[2] == 0xFF) { Array.Copy(r, 8, Pic, r[3] * 56, r[4]); if (r[5] == 1) Commit(); } else { Array.Copy(r, 8, Pic, r[2] * 3, 3); Commit(); } break;
+        case 0x0C: if (FreeLight.Take(r, Tables)) break; if (r[2] == 0xFF) { Array.Copy(r, 8, Pic, r[3] * 56, r[4]); if (r[5] == 1) Commit(); } else { Array.Copy(r, 8, Pic, r[2] * 3, 3); Commit(); } break;
         case 0x0D: case 0x0E: LastLive = r; break;
-        case 0x10: Array.Copy(r, 8, Fn[r[1] * 2 + r[2]], r[3] * 4, 4); Commit(); break;
+        case 0x10:
+          if (r[2] != (KbOpt[1] & 1)) Fn[r[1] * 2 + r[2]] = (byte[])Fn[r[1] * 2 + (KbOpt[1] & 1)].Clone();   // firmware bug, see Keyboard.InFnLayer
+          Array.Copy(r, 8, Fn[r[1] * 2 + r[2]], r[3] * 4, 4); Commit(); break;
         case 0x0A:
           int p = r[1];
           if (p != Active) for (int l = 0; l < 4; l++) Keys[p * 4 + l] = (byte[])Keys[Active * 4 + l].Clone();   // firmware bug

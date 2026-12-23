@@ -13,7 +13,7 @@ namespace OpenFun60 {
     public Keyboard Kb; public Snap Dev, Edit, Known; public List<string> Lost = new List<string>();
     public int Active, Percent = -1, Charging; public bool Busy; public string BusyText = "", Error, Info; public double Progress;
     public readonly bool Fake; public FakeTransport FakeKb;
-    public event Action Changed = () => { }; public event Action<string, string> Notify = (a, b) => { };
+    public event Action Changed = () => { }, LightsChanged = () => { }; public event Action<string, string> Notify = (a, b) => { };
     readonly Dispatcher ui = Dispatcher.CurrentDispatcher; readonly DispatcherTimer timer;
     readonly Settings cfg; bool polling;
 
@@ -72,7 +72,8 @@ namespace OpenFun60 {
       if (!kb.Supported) { Error = "OpenFun60 doesn't know this keyboard (ID " + kb.Id + "), so editing is off. See the project page for the supported models."; Changed(); return; }
       Known = Store.Load(); if (Known != null && Known.ModelId != kb.Id) Known = null; Labels.Load();
       bool full = Model.Current.Allowed && (Known == null || !Enumerable.Range(0, 4).All(p => Known.Has(Snap.Mag(p, 0))));
-      Snap s = null; bool ok = await Run(full ? "First connection: reading everything and making a backup" : "Reading the keyboard", pr => { s = !full && kb.Wireless ? kb.ReadQuick(Known, pr) : kb.ReadAll(full, pr, Known); });
+      Snap s = null; var before = LiveEffect.Base();
+      bool ok = await Run(full ? "First connection: reading everything and making a backup" : "Reading the keyboard", pr => { if (before != null && Model.Current.Allowed) { kb.Apply(before, new[] { "led", "ledon" }, null); LiveEffect.DropBase(); } s = !full && kb.Wireless ? kb.ReadQuick(Known, pr) : kb.ReadAll(full, pr, Known); });
       if (!ok) { Drop(); return; }
       if (Known != null) foreach (var k in Known.D.Keys) if (!s.Has(k)) s[k] = (byte[])Known[k].Clone();
       Active = s["profile"][0]; Dev = s; Edit = s.Clone();
@@ -86,7 +87,7 @@ namespace OpenFun60 {
           else Notify("Keyboard settings changed", "Something differs from the last saved state. Open OpenFun60 to restore it.");
         } else Dev.Save(Store.StatePath);
       }
-      Changed();
+      SortOutLight(); Changed(); await KeepLight();
     }
     void Drop() { if (Kb != null) { try { Kb.Dispose(); } catch (Exception) { } } Kb = null; Dev = Edit = null; Percent = -1; DongleOnly = !Fake && HidTransport.DonglePresent(); Pace(); Changed(); }
     public void Reconnect() { Drop(); Error = null; TryConnect(); }
@@ -104,7 +105,8 @@ namespace OpenFun60 {
         for (int i = 0; i < merged.Length; i++) if (mine[i] != old[i]) merged[i] = mine[i];
         Dev[k] = (byte[])now.Clone(); Edit[k] = merged; Lost.Remove(k);
       }
-      Known = n; if (cfg.LockProfile < 0) Active = act; Edit = Edit.Clone(); Info = "Updated: an AI agent changed the keyboard's settings."; Changed();
+      if (keys.Contains("led") || keys.Contains("ledon")) LightsChanged();
+      Known = n; if (cfg.LockProfile < 0) Active = act; Edit = Edit.Clone(); Info = "Updated: an AI agent changed the keyboard's settings."; Changed(); await KeepLight();
     }
 
     async void Poll() {
@@ -129,33 +131,75 @@ namespace OpenFun60 {
           if (await Run("Returning to " + ProfileNames.Say(back), pr => kb.SwitchProfile(back))) { Notify("Switched back to " + ProfileNames.Say(back), ProfileNames.Say(act) + " was selected on the keyboard, but " + ProfileNames.Say(back) + " is locked."); Active = back; }
         } else {
           bool mcp = File.Exists(Store.StatePath) && DateTime.Now - File.GetLastWriteTime(Store.StatePath) < TimeSpan.FromSeconds(10);
-          if (!mcp) Notify(ProfileNames.Say(act) + " is now active", "It was switched on the keyboard (Fn+" + "GHJK"[act] + "). Your other profiles are still there: Fn+G is " + ProfileNames.Say(0) + ".");
-          await LoadActive();
+          if (!mcp) Notify(ProfileNames.Say(act) + " is now active", "It was switched on the keyboard" + (Shortcuts.Of(Dev, act).Count > 0 ? " (" + Shortcuts.Say(Shortcuts.Of(Dev, act)) + ")" : "") + ". Your other profiles are still there. You can change the shortcuts in the profile list.");
+          await LoadActive(Active);
         }
       }
       if (bat != null || act != Active) Changed();
+     
     }
-    async Task LoadActive() {
-      var s = new Snap(); int a = Active; var kb = Kb;
-      if (!await Run("Reading profile", pr => { kb.ReadActiveMag(s); a = kb.ActiveProfile(); })) return;
-      Active = a;
+    /// <summary>Set by the effect runner: it has the light at the moment, or is about to take it.</summary>
+    public Func<bool> LightTaken = () => false;
+    /// <summary>Gives the keyboard the light of the active profile. The keyboard itself has only one light for all of them.</summary>
+    public async Task KeepLight() {
+      if (!Connected || Busy || !Model.Current.Allowed || ProfileLights.Items.Any(Pending.Contains)) return; bool taken = LightTaken(); var miss = ProfileLights.Missing(Active, Dev); var keys = miss.D.Keys.Where(k => !taken || k == "sleep").ToList(); if (keys.Count == 0) return;
+      var kb = Kb; if (!await Run("Setting light and sleep timers of " + ProfileNames.Say(Active), pr => kb.Apply(miss, keys, pr)) || Kb != kb) return;
+      foreach (var k in keys) { Dev[k] = (byte[])miss[k].Clone(); Edit[k] = (byte[])miss[k].Clone(); if (Known != null) Known[k] = (byte[])miss[k].Clone(); } if (Known != null) Known.Save(Store.StatePath); Changed();
+    }
+    /// <summary>At the start: which profile does the light belong to that is on now?</summary>
+    void SortOutLight() {
+      if (!Model.Current.Allowed || !Dev.Has("led") || !Dev.Has("ledon")) return; if (!ProfileLights.Known) { ProfileLights.SetAll(Dev); return; } ProfileLights.FillSleep(Dev);
+      // Something no profile has was chosen on the keyboard itself (Fn combinations) while the app wasn't there.
+      var all = ProfileLights.Load(); var now = ProfileLights.Of(Dev); if (all[Active] == null || !all.Any(l => ProfileLights.Same(l, now))) ProfileLights.Set(Active, Dev);
+    }
+
+    public event Action EffectsMoved = () => { };
+    /// <summary>Puts a profile from this PC on the keyboard and selects it. The one that was in its place goes to the PC.</summary>
+    /// <summary>The profiles on the keyboard in the order of the user's list.</summary>
+    public int[] Order { get { return Places.Load(); } }
+    /// <summary>Gives a profile (slot 0-3, or a name on the PC) its Fn shortcut; key -1 = none. Nothing else is written.</summary>
+    public async Task<bool> SetShortcut(int slot, string name, int key) {
+      if (!Connected || Busy) return false; var kb = Kb; var all = Dev.Clone(); List<Shortcuts.Change> c = null; if (!await Run("Changing the shortcut", pr => c = Shortcuts.Set(kb, all, slot, name, key))) { Changed(); return false; } TakeFnKeys(all); Changed(); return true;
+    }
+    /// <summary>Takes over Fn keys that were just written, without touching edits that aren't saved yet.</summary>
+    void TakeFnKeys(Snap all) { foreach (var m in new[] { "fn_s0_0", "fn_s0_1", "fn_s1_0", "fn_s1_1" }) for (int i = 0; i < Keyboard.KeyCount; i++) { uint v = all.GetKey(m, i); if (v == Dev.GetKey(m, i)) continue; if (Edit.GetKey(m, i) == Dev.GetKey(m, i)) Edit.SetKey(m, i, v); Dev.SetKey(m, i, v); if (Known != null && Known.Has(m)) Known.SetKey(m, i, v); } if (Known != null) Known.Save(Store.StatePath); }
+    public async Task<bool> LoadShelf(string name, int place = -1, bool select = true) {
+      if (!Connected || Busy) return false; if (Pending.Count > 0) { Error = "Save or discard your changes first, then switch the profile."; Changed(); return false; }
+      if (place < 0) place = Shelf.Slot(); var kb = Kb; var all = Dev.Clone(); if (!await Run("Loading " + name, pr => Shelf.Swap(kb, all, name, place, pr, select))) { Changed(); return false; }
+      Dev = all; Edit = all.Clone(); if (select) Active = place; if (select && cfg.LockProfile >= 0) { cfg.LockProfile = place; cfg.Save(); } Lost.Clear(); Save("Automatic, before and after a profile swap"); EffectsMoved(); Changed(); await KeepLight(); return true;
+    }
+    public async Task<bool> NewProfile(string name, Shelf.Start from) { if (!Connected || Busy) return false; if (Pending.Count > 0) { Error = "Save or discard your changes first, then make a new profile."; Changed(); return false; } name = Shelf.Create(name, Dev, Active, from); return await LoadShelf(name); }
+
+    async Task LoadActive(int from) {
+      var s = new Snap(); int a = Active; var kb = Kb; bool free = !LightTaken() && LiveEffect.Base() == null && !ProfileLights.Items.Any(Pending.Contains); Snap light = null;
+      if (!await Run("Reading profile", pr => { kb.ReadActiveMag(s); a = kb.ActiveProfile(); if (free) light = kb.Read(new[] { "led", "ledon" }, Dev); })) return;
+      // Changed on the keyboard itself with an Fn combination: that belongs to the profile that was active until now.
+      if (light != null && Model.Current.Allowed && ProfileLights.Items.Any(k => light.Has(k) && !Snap.Same(k, light[k], Dev[k]))) { foreach (var k in light.D) { Dev[k.Key] = k.Value; Edit[k.Key] = (byte[])k.Value.Clone(); } ProfileLights.Set(from, Dev); }
+      Active = a; Dev["profile"] = new[] { (byte)a };
       foreach (var k in s.D.Keys.ToList()) { bool clean = Snap.Same(k, Edit[k], Dev[k]); Dev[k] = s[k]; if (clean) Edit[k] = (byte[])s[k].Clone(); }
-      Changed();
+      Changed(); await KeepLight();
     }
-    public async Task SelectProfile(int p) { var kb = Kb; if (p == Active || !Connected) return; if (await Run("Switching to " + ProfileNames.Say(p), pr => kb.SwitchProfile(p))) { Active = p; if (cfg.LockProfile >= 0) { cfg.LockProfile = p; cfg.Save(); } await LoadActive(); } }
+    public async Task SelectProfile(int p) { var kb = Kb; if (p == Active || !Connected) return; if (await Run("Switching to " + ProfileNames.Say(p), pr => kb.SwitchProfile(p))) { int from = Active; Active = p; if (cfg.LockProfile >= 0) { cfg.LockProfile = p; cfg.Save(); } await LoadActive(from); } }
 
     public async Task<bool> Apply(string label = "Automatic") {
       var keys = Pending; if (keys.Count == 0 || !Connected) return true;
       var kb = Kb; var want = Edit.Clone();
       bool ok = await Run("Saving", pr => kb.Apply(want, keys, pr));
-      if (ok) { foreach (var k in keys) Dev[k] = (byte[])want[k].Clone(); Edit = Dev.Clone(); Lost.Clear(); Save(label); Info = "Saved to the keyboard and checked."; }
+      if (ok && (keys.Contains("led") || keys.Contains("ledon"))) LightsChanged();
+      if (ok) { foreach (var k in keys) Dev[k] = (byte[])want[k].Clone(); if (ProfileLights.Items.Any(keys.Contains)) ProfileLights.Set(Active, Dev); Edit = Dev.Clone(); Lost.Clear(); Save(label); Info = "Saved to the keyboard and checked."; }
       else {
         // Find out what really is on the keyboard instead of assuming.
         string why = Error; Snap now = null;
-        if (await Run("Checking what was saved", pr => now = kb.ReadAll(false, pr, Dev))) { foreach (var k in now.D.Keys) Dev[k] = now[k]; Error = why + " Your changes are still here, so you can try again."; }
+        if (await Run("Checking what was saved", pr => { now = kb.ReadAll(false, pr, Dev); LiveEffect.Hide(now); })) { foreach (var k in now.D.Keys) Dev[k] = now[k]; Error = why + " Your changes are still here, so you can try again."; }
         else Error = why;
       }
       Changed(); return ok;
+    }
+    /// <summary>Changes only the light, at once. Other changes that aren't saved yet stay as they are. No backup file, so trying effects doesn't push out older backups.</summary>
+    public async Task<bool> SetLights(byte[] led, byte[] pic = null) {
+      if (!Connected || Busy) return false; var kb = Kb; var want = new Snap(); want["led"] = (byte[])led.Clone(); want["ledon"] = (byte[])Dev["ledon"].Clone(); want["ledon"][0] = 0; var keys = new List<string> { "led", "ledon" }; if (pic != null && !Snap.Same("pic", pic, Dev["pic"])) { want["pic"] = (byte[])pic.Clone(); keys.Add("pic"); Store.Backup(Dev, "Before a new picture"); }
+      if (!await Run("Changing the light", pr => kb.Apply(want, keys, pr))) { Changed(); return false; }
+      foreach (var k in keys) { Dev[k] = (byte[])want[k].Clone(); Edit[k] = (byte[])want[k].Clone(); if (Known != null) Known[k] = (byte[])want[k].Clone(); } if (Known != null) Known.Save(Store.StatePath); ProfileLights.Set(Active, Dev); LightsChanged(); Changed(); return true;
     }
     public void Discard() { if (Connected) { Edit = Dev.Clone(); Changed(); } }
     public async Task RestoreLost() { if (Known == null || !Connected) return; foreach (var k in Lost) Edit[k] = (byte[])Known[k].Clone(); await Apply("Restored after loss"); }
@@ -166,12 +210,12 @@ namespace OpenFun60 {
       if (!Connected) return false;
       if (b.ModelId != Kb.Id) { Error = "This backup is from a different keyboard model."; Changed(); return false; }
       var kb = Kb; Snap now = null; Discard();
-      if (!await Run("Reading the keyboard first", pr => now = kb.ReadAll(Model.Current.Allowed, pr, Dev))) return false;
+      if (!await Run("Reading the keyboard first", pr => { now = kb.ReadAll(Model.Current.Allowed, pr, Dev); LiveEffect.Hide(now); })) return false;
       Dev = now; Save("Before restore"); Edit = Dev.Clone();
       foreach (var e in b.D) if (e.Key != "profile" && Edit.Has(e.Key)) Edit[e.Key] = (byte[])e.Value.Clone();
       bool none = Pending.Count == 0, ok = await Apply("Restored"); if (ok && none) { Info = "The keyboard already matches this backup."; Changed(); } return ok;
     }
-    public async Task<bool> BackupNow() { if (!Connected || Pending.Count > 0) return false; var kb = Kb; Snap now = null; if (!await Run("Making a full backup", pr => now = kb.ReadAll(Model.Current.Allowed, pr, Dev))) return false; Dev = now; Edit = now.Clone(); Active = now["profile"][0]; Save("Manual backup"); Info = "Backup saved."; Changed(); return true; }
+    public async Task<bool> BackupNow() { if (!Connected || Pending.Count > 0) return false; var kb = Kb; Snap now = null; if (!await Run("Making a full backup", pr => { now = kb.ReadAll(Model.Current.Allowed, pr, Dev); LiveEffect.Hide(now); })) return false; Dev = now; Edit = now.Clone(); Active = now["profile"][0]; Save("Manual backup"); Info = "Backup saved."; Changed(); return true; }
   }
 
   public sealed class Settings {
