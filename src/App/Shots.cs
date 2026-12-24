@@ -13,8 +13,8 @@ namespace OpenFun60 {
     public static async void Run(Session s, Settings cfg, string dir) {
       Directory.CreateDirectory(dir); try {
         s.Start(); while (!s.Connected || s.Busy) await Task.Delay(100);
-        var w = new MainWindow(s, cfg, new LiveLight(b => { }), new EffectRunner(s)); w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = w.Top = 0; w.ShowActivated = false; w.Show(); w.Width = 1120; w.Height = 820;
-        foreach (var p in new[] { "Keys", "Performance", "Lighting", "FX", "Macros", "Settings", "Backups" }) { w.Go(p); if (p == "FX") { foreach (int i in new[] { 0, 1, 2, 3, 4 }) { w.FxDemo(i); await Task.Delay(250); await Snap(w, Path.Combine(dir, "FX-" + i + ".png")); } w.FxDemo(5); await Task.Delay(700); } await Snap(w, Path.Combine(dir, p + ".png")); }
+        SampleBattery(); cfg.BatteryLog = true; var er = new EffectRunner(s); var w = new MainWindow(s, cfg, new LiveLight(b => { }), er, new BatteryWatch(s, cfg, er)); w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = w.Top = 0; w.ShowActivated = false; w.Show(); w.Width = 1120; w.Height = 820;
+        foreach (var p in new[] { "Keys", "Performance", "Lighting", "FX", "Macros", "Battery", "Settings", "Backups" }) { w.Go(p); if (p == "FX") { foreach (int i in new[] { 0, 1, 2, 3, 4 }) { w.FxDemo(i); await Task.Delay(250); await Snap(w, Path.Combine(dir, "FX-" + i + ".png")); } w.FxDemo(5); await Task.Delay(700); } await Snap(w, Path.Combine(dir, p + ".png")); }
         w.Demo(); w.Go("Keys"); await Snap(w, Path.Combine(dir, "Keys2.png")); w.Go("Performance"); await Snap(w, Path.Combine(dir, "Performance2.png")); w.Go("Lighting"); await Snap(w, Path.Combine(dir, "Lighting2.png"));
         Labels.Set(17, "fn"); Labels.Set(65, "code"); Labels.Set(71, "code"); Labels.Set(81, "ascend"); ProfileNames.Set(0, "Everyday"); ProfileNames.Set(1, "Writing"); ProfileNames.Set(2, "Games"); w.Refresh(); w.Go("Keys"); kv0(w); s.FakeKb.Depth[17] = 330; await Task.Delay(300); await Snap(w, Path.Combine(dir, "Press1.png")); s.FakeKb.Depth[41] = 300; await Task.Delay(300); await Snap(w, Path.Combine(dir, "Press2.png")); s.FakeKb.Depth[17] = s.FakeKb.Depth[41] = 0; await Task.Delay(700); await Snap(w, Path.Combine(dir, "Press3.png")); w.Go("Performance"); s.FakeKb.Depth[3] = 90; await Task.Delay(300); await Snap(w, Path.Combine(dir, "Press4.png")); s.FakeKb.Depth[3] = 0;
         bool ok = await s.Apply(); File.WriteAllText(Path.Combine(dir, "result.txt"), "apply=" + ok + " pending=" + s.Pending.Count + " error=" + s.Error); await Docs(s, w, dir); w.Go("Macros"); w.Width = 900; w.Height = 640; w.UpdateLayout(); await Task.Delay(400); await Snap(w, Path.Combine(dir, "Macros-small.png"));
@@ -22,6 +22,15 @@ namespace OpenFun60 {
         w.Go("FX"); File.WriteAllLines(Path.Combine(dir, "studio.txt"), await w.StudioCheck()); foreach (int q in new[] { 0, 1, 2 }) { var x = new Window { Content = w.ProfilePicture(q), SizeToContent = SizeToContent.WidthAndHeight, Background = w.Background, WindowStyle = WindowStyle.None, Left = 0, Top = 0, ShowActivated = false }; x.Show(); await Snap(x, Path.Combine(dir, "Profiles-" + q + ".png")); x.Close(); } w.Go("FX"); await Snap(w, Path.Combine(dir, "FX-list.png")); w.ShortcutPicture(async x => { await Snap(x, Path.Combine(dir, "Shortcut.png")); x.Close(); });
       } catch (Exception e) { File.WriteAllText(Path.Combine(dir, "result.txt"), e.ToString()); }
       Application.Current.Shutdown();
+    }
+    /// <summary>Invented runs for the picture of the battery page.</summary>
+    static void SampleBattery() {
+      File.Delete(BatteryLog.DefaultFile); var log = new BatteryLog(BatteryLog.DefaultFile); var rnd = new Random(3); var t = new DateTime(2026, 1, 5, 9, 0, 0);
+      foreach (var x in new[] { Tuple.Create("Everyday: Wave, brightness 4, sleeps after 28 min", 9.0, 62), Tuple.Create("Writing: Light on press, brightness 3, sleeps after 28 min", 4.2, 58), Tuple.Create("Battery saver: lights off, sleeps after 2 min", 2.1, 71) }) {
+        double real = 100; log.Cable(t); int deep = x.Item1.EndsWith(" 2 min") ? 120 : 1680; var key = t; log.Level(t, 100, x.Item1, deep, false);
+        while (real > x.Item3) { t = t.AddSeconds(30); bool typing = t.Hour >= 9 && t.Hour < 18 && t.Minute % 20 < 13; if (typing) for (int i = 0; i < 12; i++) log.Key(key = t.AddSeconds(i - 15)); if ((t - key).TotalSeconds < deep) real -= x.Item2 / 120; log.Level(t, (int)Math.Ceiling(real), x.Item1, deep, false); }
+        t = t.AddHours(3);
+      } log.Flush(t);
     }
     /// <summary>Pictures for the project page: the remaining pages, and frames of keys being pressed (frame-number-milliseconds.png).</summary>
     static async Task Docs(Session s, MainWindow w, string dir) {

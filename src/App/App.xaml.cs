@@ -9,7 +9,7 @@ using Forms = System.Windows.Forms;
 
 namespace OpenFun60 {
   public partial class App : Application {
-    Session s; Settings cfg; MainWindow win; Forms.NotifyIcon tray; LiveLight live; EffectRunner fx; Mutex one; HwndSource hidden; EventWaitHandle show;
+    Session s; Settings cfg; MainWindow win; Forms.NotifyIcon tray; LiveLight live; EffectRunner fx; BatteryWatch battery; Mutex one; HwndSource hidden; EventWaitHandle show;
 
     protected override void OnStartup(StartupEventArgs e) {
       base.OnStartup(e);
@@ -29,14 +29,14 @@ namespace OpenFun60 {
       Store.Init(fake); Labels.Load(); ProfileNames.Load(); cfg = Settings.Load(); s = new Session(cfg, fake); int mi = Array.IndexOf(e.Args, "--model"), id; if (fake && mi >= 0 && mi + 1 < e.Args.Length && int.TryParse(e.Args[mi + 1], out id)) s.FakeKb = new FakeTransport(id);
       live = new LiveLight(b => { var k = s.Kb; if (k == null || s.Busy) return; try { if (b.Length == 3) k.ScreenColor(LedColor.ToLed(b[0]), LedColor.ToLed(b[1]), LedColor.ToLed(b[2])); else k.Levels(b); } catch (DeviceException) { } });
       s.Changed += () => { var d = s.Dev; int fx = s.Connected && !s.Busy && d.Has("led") ? d["led"][0] : s.Busy ? -1 : 0; if (fx >= 0) { int was = live.Mode; live.Set(fx == 21 ? 1 : fx == 20 || fx == 22 ? 2 : 0); if (was != live.Mode) Background(win == null || !win.IsActive); } if (tray != null) tray.Text = !s.Connected ? "OpenFun60: keyboard not connected" : "OpenFun60: " + ProfileNames.Say(s.Active) + (s.Percent >= 0 ? ", battery " + s.Percent + "%" + (s.Charging == 1 ? " (charging)" : "") : ""); };
-      fx = new EffectRunner(s); fx.Changed += () => Background(win == null || !win.IsActive);
+      fx = new EffectRunner(s); battery = new BatteryWatch(s, cfg, fx); fx.Changed += () => Background(win == null || !win.IsActive);
       if (shot >= 0) { Shots.Run(s, cfg, e.Args[shot + 1]); return; }
 
       tray = new Forms.NotifyIcon { Text = "OpenFun60", Visible = true, Icon = new System.Drawing.Icon(GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream, 16, 16) };
       tray.MouseClick += (o, m) => { if (m.Button == Forms.MouseButtons.Left) Open(); };
       var menu = new Forms.ContextMenu(); menu.MenuItems.Add("Open", (o, a) => Open()); var batt = menu.MenuItems.Add("Battery"); batt.Enabled = false; menu.MenuItems.Add("-");
       for (int i = 0; i < 4; i++) { int p = i; menu.MenuItems.Add(ProfileNames.Say(i), async (o, a) => await s.SelectProfile(s.Order[p])); }
-      menu.Popup += (o, a) => { batt.Text = !s.Connected ? "Keyboard not connected" : s.Percent < 0 ? "Battery: checking" : "Battery: " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : ""); for (int i = 0; i < 4; i++) { int at = s.Connected ? s.Order[i] : i; menu.MenuItems[3 + i].Text = ProfileNames.Say(at).Replace("&", "&&"); menu.MenuItems[3 + i].Checked = s.Connected && s.Active == at; menu.MenuItems[3 + i].Enabled = s.Connected && !s.Busy; } };
+      menu.Popup += (o, a) => { batt.Text = !s.Connected ? "Keyboard not connected" : s.Kb.BatteryUnknown ? "Battery: only shows over the dongle" : s.Percent < 0 ? "Battery: checking" : "Battery: " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : ""); for (int i = 0; i < 4; i++) { int at = s.Connected ? s.Order[i] : i; menu.MenuItems[3 + i].Text = ProfileNames.Say(at).Replace("&", "&&"); menu.MenuItems[3 + i].Checked = s.Connected && s.Active == at; menu.MenuItems[3 + i].Enabled = s.Connected && !s.Busy; } };
       var other = menu.MenuItems.Add("Profiles on this PC"); menu.Popup += (o, a) => { other.MenuItems.Clear(); foreach (var x in Shelf.Names()) { string n = x; other.MenuItems.Add(n.Replace("&", "&&"), async (q, z) => await s.LoadShelf(n)); } other.Visible = other.MenuItems.Count > 0; other.Enabled = s.Connected && !s.Busy; }; menu.MenuItems.Add("-"); menu.MenuItems.Add("Exit", (o, a) => Quit()); tray.ContextMenu = menu;
       tray.BalloonTipClicked += (o, a) => Open();
       s.Notify += (t, m) => tray.ShowBalloonTip(6000, t, m, Forms.ToolTipIcon.Info);
@@ -65,7 +65,7 @@ namespace OpenFun60 {
     }
     void Open() {
       if (win == null) {
-        win = new MainWindow(s, cfg, live, fx);
+        win = new MainWindow(s, cfg, live, fx, battery);
         win.Closing += (o, e) => { if (!win.CanClose()) { e.Cancel = true; } };
         win.Activated += (o, e) => Background(false); win.Deactivated += (o, e) => Background(true); win.Closed += (o, e) => { win = null; Background(true); if (!cfg.CloseToTray) Quit(); else Trim(); };
       }
@@ -82,6 +82,6 @@ namespace OpenFun60 {
     [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr p, uint c);
     void Trim() { trimmed = true; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; t.Tick += (o, e) => { t.Stop(); if (win != null) return; GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); }; t.Start(); }
     [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr p);
-    void Quit() { if (tray == null) { Shutdown(); return; } if (win != null) { cfg.CloseToTray = true; if (!win.CanClose()) return; } fx.Dispose(); live.Dispose(); tray.Visible = false; tray.Dispose(); if (s.Kb != null) s.Kb.Dispose(); Shutdown(); }
+    void Quit() { if (tray == null) { Shutdown(); return; } if (win != null) { cfg.CloseToTray = true; if (!win.CanClose()) return; } battery.Close(); fx.Dispose(); live.Dispose(); tray.Visible = false; tray.Dispose(); if (s.Kb != null) s.Kb.Dispose(); Shutdown(); }
   }
 }

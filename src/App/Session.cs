@@ -13,7 +13,8 @@ namespace OpenFun60 {
     public Keyboard Kb; public Snap Dev, Edit, Known; public List<string> Lost = new List<string>();
     public int Active, Percent = -1, Charging; public bool Busy; public string BusyText = "", Error, Info; public double Progress;
     public readonly bool Fake; public FakeTransport FakeKb;
-    public event Action Changed = () => { }, LightsChanged = () => { }; public event Action<string, string> Notify = (a, b) => { };
+    public event Action Changed = () => { }, LightsChanged = () => { }; /// <summary>A battery level read by radio.</summary>
+    public event Action<int> Level = p => { }; public event Action<string, string> Notify = (a, b) => { };
     readonly Dispatcher ui = Dispatcher.CurrentDispatcher; readonly DispatcherTimer timer;
     readonly Settings cfg; bool polling;
 
@@ -122,8 +123,8 @@ namespace OpenFun60 {
       catch (Exception) { polling = false; if (!Busy && Kb == kb) Drop(); return; }
       polling = false;
       if (bat != null) {
-        batteryAt = Environment.TickCount; Percent = bat[0]; Charging = bat[1]; bool low = Charging == 0 && Dev["lowbatt"][0] > 0 && Percent <= Dev["lowbatt"][0];
-        if (low && !lowShown) Notify("Keyboard battery is at " + Percent + "%", "Connect the USB-C cable to charge it."); lowShown = low;
+        batteryAt = Environment.TickCount; Percent = bat[0]; Charging = bat[1]; bool low = Percent > 0 && Charging == 0 && Dev["lowbatt"][0] > 0 && Percent <= Dev["lowbatt"][0];
+        if (kb.Wireless && Percent > 0 && Kb == kb) Level(Percent); if (low && !lowShown) Notify("Keyboard battery is at " + Percent + "%", "Connect the USB-C cable to charge it."); lowShown = low;
       }
       if (!Busy && Kb == kb && act != Active) {
         if (cfg.LockProfile >= 0 && act != cfg.LockProfile) {
@@ -219,13 +220,13 @@ namespace OpenFun60 {
   }
 
   public sealed class Settings {
-    public bool AutoRestore, CloseToTray = true, ShowPresses = true; public int LockProfile = -1;
+    public bool AutoRestore, CloseToTray = true, ShowPresses = true, BatteryLog; public int LockProfile = -1;
     static string F { get { return Store.SettingsPath; } }
     public static Settings Load() {
       var s = new Settings(); if (!File.Exists(F)) return s;
-      foreach (var l in File.ReadAllLines(F)) { var p = l.Split('='); if (p.Length != 2) continue; int v; int.TryParse(p[1], out v); switch (p[0]) { case "autorestore": s.AutoRestore = v == 1; break; case "showpresses": s.ShowPresses = v == 1; break; case "closetotray": s.CloseToTray = v == 1; break; case "lockprofile": s.LockProfile = v < 0 || v > 3 ? -1 : v; break; } }
+      foreach (var l in File.ReadAllLines(F)) { var p = l.Split('='); if (p.Length != 2) continue; int v; int.TryParse(p[1], out v); switch (p[0]) { case "autorestore": s.AutoRestore = v == 1; break; case "showpresses": s.ShowPresses = v == 1; break; case "batterylog": s.BatteryLog = v == 1; break; case "closetotray": s.CloseToTray = v == 1; break; case "lockprofile": s.LockProfile = v < 0 || v > 3 ? -1 : v; break; } }
       return s;
     }
-    public void Save() { File.WriteAllLines(F, new[] { "autorestore=" + (AutoRestore ? 1 : 0), "closetotray=" + (CloseToTray ? 1 : 0), "showpresses=" + (ShowPresses ? 1 : 0), "lockprofile=" + LockProfile }); }
+    public void Save() { File.WriteAllLines(F, new[] { "autorestore=" + (AutoRestore ? 1 : 0), "closetotray=" + (CloseToTray ? 1 : 0), "showpresses=" + (ShowPresses ? 1 : 0), "lockprofile=" + LockProfile, "batterylog=" + (BatteryLog ? 1 : 0) }); }
   }
 }

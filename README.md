@@ -51,6 +51,7 @@ Press a key and it lights up on screen, with what it does. This includes Fn, rem
 - Shows the keys you press, including Fn, and what they do
 - Your own keycap labels and profile names
 - Battery level in the window and the tray
+- **Battery log** (off by default): compare how long the battery lasts with different profiles and lights, see [Longer battery life](#longer-battery-life)
 - Hidden in the tray it used about 11 MB of RAM on the test PC, and next to no CPU time while none of its own effects was running
 
 | | |
@@ -63,6 +64,10 @@ Press a key and it lights up on screen, with what it does. This includes Fn, rem
 | ![Macros page](docs/macros.png) | ![Backups page](docs/backups.png) |
 | **Settings:** protection against lost settings, sleep timers | **Profiles:** as many as you like |
 | ![Settings page](docs/settings.png) | ![Profile list](docs/profiles.png) |
+
+**Battery:** how long the battery lasts with different settings. The numbers in this picture are made up to show the page, they are not measurements.
+
+![Battery page](docs/battery.png)
 
 ## Get started
 
@@ -108,6 +113,7 @@ Then ask for things like:
 - "Copy profile 1 to profile 3 and make it a gaming profile with Rapid Trigger."
 - "Show me what's on profile 2."
 - "Make me a battery saver from my typing profile."
+- "How do my battery runs compare?"
 
 For the first one, this is what the server reports back to the agent (from the simulated keyboard):
 
@@ -144,7 +150,22 @@ What you can do: click the profile name, **New profile**, **Battery saver**. It 
 - Deep sleep after 2 minutes without typing instead of 28. The first key press wakes the keyboard.
 - No effects drawn by the app, because they keep the wireless link busy.
 
-How much longer the battery lasts hasn't been measured yet. If you try it, please open an issue with your numbers.
+### Measure it yourself
+
+How much longer the battery lasts hasn't been measured yet. The **Battery** page has a log for that. It is off until you switch it on. It is newer than release 1.2.0: until the next release, [build the app from the source](AGENTS.md#build-and-check) to get it.
+
+1. Charge the keyboard fully, then unplug it. A new run starts by itself.
+2. Stay on one profile until at least 20% is used.
+3. Charge again and do the same with another profile.
+4. Compare the runs on the Battery page, or ask your AI agent.
+
+- Runs are compared by hours in use, estimated from your key presses and the sleep timer. That way a night of sleep doesn't make a profile look better than it is.
+- The log uses the level the app reads from the dongle anyway, so the keyboard has no extra work.
+- It saves how many keys were pressed, never which ones. Everything stays on your PC.
+- It works over the dongle only. By cable, firmware v306 always answers 100%, whatever the real level is.
+- The dongle may repeat an old level while the keyboard sleeps, so don't trust a single reading.
+
+If you try it, please open an issue with your numbers.
 
 ## Not verified
 
@@ -171,7 +192,7 @@ No. The app works completely by itself. The MCP server is an optional extra and 
 No, Windows only.
 
 **How do I check the battery level?**
-Press Fn+Space and look at the colour of Esc, or see it in the app.
+Press Fn+Space and look at the colour of Esc, or see it in the app while the keyboard is connected through the dongle. By cable the FUN60 Ultra (v306) doesn't tell the real level.
 
 **How do I get arrow keys on a 60% keyboard?**
 Put them on the Fn layer, for example Fn+WASD. You can also make Caps Lock work as Fn while it's held.

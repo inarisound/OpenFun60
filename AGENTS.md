@@ -38,6 +38,7 @@ OpenFun60 configures MonsGeek FUN60 keyboards over USB HID. C# on .NET Framework
 | `src/Core/Shortcuts.cs`, `src/App/ShortcutWindow.cs` | Fn shortcuts of profiles |
 | `src/Core/Places.cs` | Order of the profile list, nothing else |
 | `src/Core/ProfileLights.cs` | Light and sleep timers per profile |
+| `src/Core/BatteryLog.cs`, `src/App/BatteryWatch.cs`, `BatteryPage.cs` | Battery log: runs and estimates; recording; page with the chart. Must never cause radio traffic or save which keys were pressed |
 | `src/App` | Window, tray icon, and running the effects (`EffectRunner.cs`) |
 | `mcp` | MCP server: `Program.cs` protocol, `Tools.cs` tools |
 

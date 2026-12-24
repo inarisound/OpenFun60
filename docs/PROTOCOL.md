@@ -25,7 +25,7 @@ A command is written as a feature report and answered by reading one. Byte 0 is 
 |---|---|---|---|
 | Info | 8F | | bytes 1-2 device ID, 7-8 firmware |
 | Active profile | 84 | 04 | byte 1: 0-3 |
-| Battery | 82 | 02 | read: byte 1 percent, 2 charging (1) or full (2), 3 warning level. Write: byte 1 warning level |
+| Battery | 82 | 02 | read: byte 1 percent, 2 charging (1) or full (2), 3 warning level. Write: byte 1 warning level. FUN60 Ultra v306 always answers 100 and 0 in bytes 1 and 2, use `F7` over the dongle |
 | Lights off | 85 | 05 | byte 1: 1 = off. Also puts the wireless link into power saving |
 | Debounce | 86 | 06 | byte 1 |
 | Polling rate | 83 | 03 | byte 2: 0 = 8000 Hz, each step halves it, 6 = 125 Hz. One rate for all profiles. Byte 1 is ignored. In firmware v306 of the FUN60 Ultra the value is saved and read back, but no code uses it, and measured over the dongle, reports came just as fast at 125 as at 8000 Hz (26% and 25% of the gaps shorter than 6.5 ms). The stock driver doesn't offer the rate for this family. So OpenFun60 doesn't use this command |
@@ -93,7 +93,7 @@ The dongle relays the same commands and keeps the answer until it is fetched.
 
 1. `F6 05`: talk to the keyboard. No checksum on dongle commands.
 2. Send the normal command.
-3. Poll `F7` until byte 0 of the answer is 1. Byte 1 is the battery level, byte 5 "delivered" (not always set). The dongle answers this itself, so it doesn't wake the keyboard.
+3. Poll `F7` until byte 0 of the answer is 1. Byte 1 is the battery level, byte 5 "delivered" (not always set). The dongle answers this itself, so it doesn't wake the keyboard. The level is the last one the keyboard sent, so it may be old while the keyboard sleeps.
 4. Send `FC`, then read the answer.
 
 An answer takes roughly 9-14 ms, up to about 200 ms if the keyboard was dozing. `FE n` before a command shortens it, for live lighting. Packets can get lost: repeat reads, and check writes by reading back. Two programs using the dongle at once take each other's answers, so use a lock.

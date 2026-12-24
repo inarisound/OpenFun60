@@ -18,7 +18,8 @@ namespace OpenFun60 {
     readonly Button save, discard, pick; readonly TextBlock empty = T("", 15); readonly Grid work = new Grid(); readonly List<RadioButton> navs = new List<RadioButton>();
     public string Page = "Keys"; int layer; Snap builtFor; int builtProfile = -1; bool vendor; readonly DispatcherTimer vendorTimer, liveTimer, fxTimer; bool liveOn, liveBusy; int[] travel; bool calibrating;
 
-    public MainWindow(Session s, Settings cfg, LiveLight live, EffectRunner fx) {
+    public MainWindow(Session s, Settings cfg, LiveLight live, EffectRunner fx, BatteryWatch battery) {
+      Battery = battery; Action bat = () => { if (Page == "Battery") { builtFor = null; Refresh(); } }; battery.Changed += bat; Closed += (o, e) => battery.Changed -= bat;
       this.fx = fx; this.s = s; this.cfg = cfg; this.live = live;
       Title = "OpenFun60"; Width = 1120; Height = 820; MinWidth = 1030; MinHeight = 640; Background = R("Bg"); Foreground = R("Text"); FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;
       Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/app.ico")); TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
@@ -26,7 +27,7 @@ namespace OpenFun60 {
 
       var root = new DockPanel(); Content = root;
       var top = new DockPanel { Margin = new Thickness(18, 12, 18, 8) }; DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-      var nav = H(); foreach (var n in new[] { "Keys", "Performance", "Lighting", "FX", "Macros", "Settings", "Backups" }) { string id = n; var r = Radio(n, "nav", n == Page, () => Go(id)); navs.Add(r); nav.Children.Add(r); }
+      var nav = H(); foreach (var n in new[] { "Keys", "Performance", "Lighting", "FX", "Macros", "Battery", "Settings", "Backups" }) { string id = n; var r = Radio(n, "nav", n == Page, () => Go(id)); navs.Add(r); nav.Children.Add(r); }
       top.Children.Add(nav); DockPanel.SetDock(profiles, Dock.Right); profiles.HorizontalAlignment = HorizontalAlignment.Right; ProfileButton(); top.Children.Add(profiles);
 
       var foot = new Border { Background = R("Panel"), Padding = new Thickness(18, 9, 18, 9) }; DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);
@@ -90,7 +91,7 @@ namespace OpenFun60 {
       pending.Text = !on || pend.Count == 0 ? "" : "Not saved yet: " + string.Join(", ", pend.Select(Snap.Friendly).Distinct().Take(2)) + (pend.Select(Snap.Friendly).Distinct().Count() > 2 ? " and more" : "");
       bar.Visibility = s.Busy ? Visibility.Visible : Visibility.Collapsed; bar.Value = s.Progress;
       string bat = s.Percent >= 0 ? "Battery " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : "") + "   " : "";
-      string facts = !on ? "" : bat + (s.Kb.Wireless ? "Wireless 2.4 GHz" : "USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X");
+      string facts = !on ? "" : bat + (s.Kb.Wireless ? "Wireless 2.4 GHz" : s.Kb.BatteryUnknown ? "USB (battery level only shows over the dongle)" : "USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X");
       status.Text = !on ? s.Busy ? s.BusyText : "Not connected" : facts + (s.Busy ? "   " + s.BusyText : s.Info != null && pending.Text == "" ? "   " + s.Info : ""); status.ToolTip = status.Text;
 
       ProfileState(on);
@@ -119,7 +120,7 @@ namespace OpenFun60 {
       if (!kv.Multi && kv.Selected.Count != 1 && Page == "Keys") { int f = kv.Selected.Count > 0 ? kv.Selected.Min() : 9; kv.Selected.Clear(); kv.Selected.Add(f); }
       bool board = Page == "FX" || Page == "Keys" || Page == "Performance" || Page == "Lighting"; kbHost.Visibility = board ? Visibility.Visible : Visibility.Collapsed; fxHost.Visibility = Page == "FX" ? Visibility.Visible : Visibility.Collapsed; layerHost.Visibility = Page != "FX" && board && (Page == "Keys" || cfg.ShowPresses) ? Visibility.Visible : Visibility.Collapsed; layers.Visibility = Page == "Keys" ? Visibility.Visible : Visibility.Collapsed; lastRow.Visibility = cfg.ShowPresses ? Visibility.Visible : Visibility.Collapsed; ShowLast();
       layers.Children.Clear(); string[] ln = { "Normal layer", "Fn layer (Windows)", "Fn layer (Mac)" }; for (int i = 0; i < 3; i++) { int l = i; layers.Children.Add(Radio(ln[i], "layer", layer == i, () => { layer = l; Build(); })); }
-      switch (Page) { case "Keys": page.Content = KeysPage(); break; case "Performance": page.Content = PerfPage(); break; case "Lighting": page.Content = LightPage(); break; case "FX": page.Content = FxPage(); break; case "Macros": page.Content = MacroPage(); break; case "Settings": page.Content = SettingsPage(); break; default: page.Content = BackupPage(); break; }
+      switch (Page) { case "Keys": page.Content = KeysPage(); break; case "Performance": page.Content = PerfPage(); break; case "Lighting": page.Content = LightPage(); break; case "FX": page.Content = FxPage(); break; case "Macros": page.Content = MacroPage(); break; case "Battery": page.Content = BatteryPage(); break; case "Settings": page.Content = SettingsPage(); break; default: page.Content = BackupPage(); break; }
       kv.InvalidateVisual();
     }
 

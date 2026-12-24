@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Battery page** with a log you can switch on (off by default). It compares how long the battery lasts with different profiles, lights and sleep timers, from one charge to the next, with a chart and an estimate. No extra traffic to the keyboard; it saves how many keys were pressed, never which ones.
+- MCP: `battery_statistics`.
+
+### Fixed
+
+- By cable, firmware v306 of the FUN60 Ultra always answers 100%. The app no longer shows that as the battery level.
+
 ## 1.2.0
 
 ### New

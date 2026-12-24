@@ -87,7 +87,9 @@ namespace OpenFun60 {
     /// <summary>percent, charging state (0 no, 1 charging, 2 full)</summary>
     /// <summary>False when the keyboard behind the dongle is off, asleep or on the cable.</summary>
     public bool StillThere() { return Io(() => { var d = t as DongleTransport; return d == null || d.Reachable(); }); }
-    public int[] Battery() { return Io(() => { var d = t as DongleTransport; if (d != null) return new int[] { d.Percent, 0 }; var r = Q(0x82); return new int[] { r[1], r[2] }; }); }
+    /// <summary>Firmware v306 of the FUN60 Ultra always answers 100% by cable, whatever the level is. Only the dongle knows it.</summary>
+    public bool BatteryUnknown { get { return !Wireless && Id == 2307 && Firmware == 0x306; } }
+    public int[] Battery() { return Io(() => { var d = t as DongleTransport; if (d != null) return new int[] { d.Percent, 0 }; if (BatteryUnknown) return new[] { -1, 0 }; var r = Q(0x82); return new int[] { r[1], r[2] }; }); }
     public byte[] ReadKeys(int p, int l) { return Io(() => Pages(Snap.Keys(p, l), 8, g => new byte[] { 0x8A, (byte)p, 0xFF, (byte)g, (byte)l })); }
     byte[] ReadMag(int sub, string name = "") { return Pages(name, IsU16(sub) ? 4 : 2, g => new byte[] { 0xE5, (byte)sub, 1, (byte)g }); }
     byte[] ReadMacro(int i) { return Pages(Snap.Macro(i), 4, g => new byte[] { 0x8B, (byte)i, (byte)g }); }
