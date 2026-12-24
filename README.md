@@ -129,7 +129,7 @@ It can preview changes, checks and backs up every write, and shares backups with
 ## Good to know
 
 - **Fn+L (lights off) slows the wireless link.** A round trip through the dongle took 20.5 ms with the lights off and 11.1 ms with them on. For dark keys at full speed, use brightness 0 instead.
-- **Fn+Space shows the battery level** on Esc: below 30% red, 30-50% blue, 50-70% purple, 70-90% yellow, above 90% green.
+- **Fn+Space shows the battery level** on Esc: below 30% red, 30-50% blue, 50-70% purple, 70-90% yellow, above 90% green. It stays dark while the lights are off (Fn+L or Battery saver), so press Fn+L first.
 - **Left Win + Menu is the factory reset shortcut**, according to the manual.
 - Bluetooth can't carry settings, and calibration needs the cable.
 - There is room for 11 macros of about 60 taps each.
@@ -192,7 +192,7 @@ No. The app works completely by itself. The MCP server is an optional extra and 
 No, Windows only.
 
 **How do I check the battery level?**
-Press Fn+Space and look at the colour of Esc, or see it in the app while the keyboard is connected through the dongle. By cable the FUN60 Ultra (v306) doesn't tell the real level.
+Press Fn+Space and look at the colour of Esc (the lights have to be on, see Fn+L), or see it in the app while the keyboard is connected through the dongle. By cable the FUN60 Ultra (v306) doesn't tell the real level.
 
 **How do I get arrow keys on a 60% keyboard?**
 Put them on the Fn layer, for example Fn+WASD. You can also make Caps Lock work as Fn while it's held.
