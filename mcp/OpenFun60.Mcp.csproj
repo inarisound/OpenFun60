@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>9.0</LangVersion><AssemblyName>OpenFun60.Mcp</AssemblyName><RootNamespace>OpenFun60</RootNamespace>
-    <Version>1.2.0</Version><Product>OpenFun60</Product><Description>OpenFun60 MCP server (stdio)</Description><DebugType>none</DebugType><EnableDefaultItems>false</EnableDefaultItems><SatelliteResourceLanguages>en</SatelliteResourceLanguages><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>1.2.1</Version><Product>OpenFun60</Product><Description>OpenFun60 MCP server (stdio)</Description><DebugType>none</DebugType><EnableDefaultItems>false</EnableDefaultItems><SatelliteResourceLanguages>en</SatelliteResourceLanguages><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup><Compile Include="*.cs" /><Compile Include="..\src\Core\*.cs" LinkBase="Core" /><Reference Include="System.Web.Extensions" /><PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" /></ItemGroup>
 </Project>

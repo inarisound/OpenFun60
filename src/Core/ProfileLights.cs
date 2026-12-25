@@ -22,6 +22,13 @@ namespace OpenFun60 {
     /// <summary>The light and sleep part of a complete state.</summary>
     public static Snap Of(Snap s) { var r = new Snap(); r["led"] = (byte[])s["led"].Clone(); r["ledon"] = (byte[])s["ledon"].Clone(); if (s["led"][0] == 13 && s.Has("pic")) r["pic"] = (byte[])s["pic"].Clone(); if (s.Has("sleep")) r["sleep"] = (byte[])s["sleep"].Clone(); return r; }
     public static void Set(int profile, Snap s) { var all = Load(); all[profile] = Of(s); Write(all); }
+    /// <summary>
+    /// Takes over a light that was changed on the keyboard itself with Fn keys, except the master switch: Fn+L is only for the moment.
+    /// Otherwise pressing it once, for example to see the battery colour, would turn a dark profile into a bright one for good.
+    /// </summary>
+    public static void Found(int profile, Snap s) { var was = Load()[profile]; var now = Of(s); if (was != null) now["ledon"] = was["ledon"]; var all = Load(); all[profile] = now; Write(all); }
+    /// <summary>The same light, whether or not it is switched on.</summary>
+    public static bool Alike(Snap a, Snap b) { if (a == null || b == null) return false; var c = b.Clone(); c["ledon"] = a["ledon"]; return Same(a, c); }
     /// <summary>Profiles from before the sleep timers were kept per profile get the current ones.</summary>
     public static void FillSleep(Snap s) { var all = Load(); bool any = false; foreach (var l in all) if (l != null && !l.Has("sleep") && s.Has("sleep")) { l["sleep"] = (byte[])s["sleep"].Clone(); any = true; } if (any) Write(all); }
     /// <summary>Call before anything profile-specific is changed: from then on every profile has light and timers of its own.</summary>

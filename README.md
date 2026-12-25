@@ -129,7 +129,8 @@ It can preview changes, checks and backs up every write, and shares backups with
 ## Good to know
 
 - **Fn+L (lights off) slows the wireless link.** A round trip through the dongle took 20.5 ms with the lights off and 11.1 ms with them on. For dark keys at full speed, use brightness 0 instead.
-- **Fn+Space shows the battery level** on Esc: below 30% red, 30-50% blue, 50-70% purple, 70-90% yellow, above 90% green. It stays dark while the lights are off (Fn+L or Battery saver), so press Fn+L first.
+- **Fn+Space shows the battery level** on Esc: below 30% red, 30-50% blue, 50-70% purple, 70-90% yellow, above 90% green. It stays dark while the lights are off (Fn+L or Battery saver), so press Fn+L first, and again afterwards.
+- **Fn+L is only for the moment.** When you switch to another profile and back, or restart the app, every profile has its lights on or off as you saved it. To change that for good, use **Lights on** on the Lighting page.
 - **Left Win + Menu is the factory reset shortcut**, according to the manual.
 - Bluetooth can't carry settings, and calibration needs the cable.
 - There is room for 11 macros of about 60 taps each.
@@ -152,7 +153,7 @@ What you can do: click the profile name, **New profile**, **Battery saver**. It 
 
 ### Measure it yourself
 
-How much longer the battery lasts hasn't been measured yet. The **Battery** page has a log for that. It is off until you switch it on. It is newer than release 1.2.0: until the next release, [build the app from the source](AGENTS.md#build-and-check) to get it.
+How much longer the battery lasts hasn't been measured yet. The **Battery** page has a log for that. It is off until you switch it on.
 
 1. Charge the keyboard fully, then unplug it. A new run starts by itself.
 2. Stay on one profile until at least 20% is used.

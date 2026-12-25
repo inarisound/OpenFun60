@@ -151,7 +151,7 @@ namespace OpenFun60 {
     void SortOutLight() {
       if (!Model.Current.Allowed || !Dev.Has("led") || !Dev.Has("ledon")) return; if (!ProfileLights.Known) { ProfileLights.SetAll(Dev); return; } ProfileLights.FillSleep(Dev);
       // Something no profile has was chosen on the keyboard itself (Fn combinations) while the app wasn't there.
-      var all = ProfileLights.Load(); var now = ProfileLights.Of(Dev); if (all[Active] == null || !all.Any(l => ProfileLights.Same(l, now))) ProfileLights.Set(Active, Dev);
+      var all = ProfileLights.Load(); var now = ProfileLights.Of(Dev); if (all[Active] == null || !all.Any(l => ProfileLights.Alike(l, now))) ProfileLights.Found(Active, Dev);
     }
 
     public event Action EffectsMoved = () => { };
@@ -175,7 +175,7 @@ namespace OpenFun60 {
       var s = new Snap(); int a = Active; var kb = Kb; bool free = !LightTaken() && LiveEffect.Base() == null && !ProfileLights.Items.Any(Pending.Contains); Snap light = null;
       if (!await Run("Reading profile", pr => { kb.ReadActiveMag(s); a = kb.ActiveProfile(); if (free) light = kb.Read(new[] { "led", "ledon" }, Dev); })) return;
       // Changed on the keyboard itself with an Fn combination: that belongs to the profile that was active until now.
-      if (light != null && Model.Current.Allowed && ProfileLights.Items.Any(k => light.Has(k) && !Snap.Same(k, light[k], Dev[k]))) { foreach (var k in light.D) { Dev[k.Key] = k.Value; Edit[k.Key] = (byte[])k.Value.Clone(); } ProfileLights.Set(from, Dev); }
+      if (light != null && Model.Current.Allowed && ProfileLights.Items.Any(k => light.Has(k) && !Snap.Same(k, light[k], Dev[k]))) { foreach (var k in light.D) { Dev[k.Key] = k.Value; Edit[k.Key] = (byte[])k.Value.Clone(); } ProfileLights.Found(from, Dev); }
       Active = a; Dev["profile"] = new[] { (byte)a };
       foreach (var k in s.D.Keys.ToList()) { bool clean = Snap.Same(k, Edit[k], Dev[k]); Dev[k] = s[k]; if (clean) Edit[k] = (byte[])s[k].Clone(); }
       Changed(); await KeepLight();

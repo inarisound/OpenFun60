@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 ### New
 
@@ -9,7 +9,9 @@
 
 ### Fixed
 
+- Turning the lights on or off with Fn+L no longer changes the profile for good. Before, pressing it once and then switching profiles turned a dark profile like Battery saver into one with lights.
 - By cable, firmware v306 of the FUN60 Ultra always answers 100%. The app no longer shows that as the battery level.
+- The Lighting page no longer says that all profiles share one light.
 
 ## 1.2.0
 

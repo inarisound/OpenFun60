@@ -91,8 +91,8 @@ namespace OpenFun60 {
       pending.Text = !on || pend.Count == 0 ? "" : "Not saved yet: " + string.Join(", ", pend.Select(Snap.Friendly).Distinct().Take(2)) + (pend.Select(Snap.Friendly).Distinct().Count() > 2 ? " and more" : "");
       bar.Visibility = s.Busy ? Visibility.Visible : Visibility.Collapsed; bar.Value = s.Progress;
       string bat = s.Percent >= 0 ? "Battery " + s.Percent + "%" + (s.Charging == 1 ? ", charging" : s.Charging == 2 ? ", full" : "") + "   " : "";
-      string facts = !on ? "" : bat + (s.Kb.Wireless ? "Wireless 2.4 GHz" : s.Kb.BatteryUnknown ? "USB (battery level only shows over the dongle)" : "USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X");
-      status.Text = !on ? s.Busy ? s.BusyText : "Not connected" : facts + (s.Busy ? "   " + s.BusyText : s.Info != null && pending.Text == "" ? "   " + s.Info : ""); status.ToolTip = status.Text;
+      string facts = !on ? "" : bat + (s.Kb.Wireless ? "Wireless 2.4 GHz" : "USB") + "   " + (Model.Current.Tested ? "" : Model.Current + "   ") + "Firmware v" + s.Kb.Firmware.ToString("X");
+      status.Text = !on ? s.Busy ? s.BusyText : "Not connected" : facts + (s.Busy ? "   " + s.BusyText : s.Info != null && pending.Text == "" ? "   " + s.Info : ""); status.ToolTip = status.Text + (on && s.Kb.BatteryUnknown ? "\nThe keyboard only tells the battery level over the dongle." : "");
 
       ProfileState(on);
 
