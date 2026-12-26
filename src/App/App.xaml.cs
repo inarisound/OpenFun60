@@ -9,15 +9,15 @@ using Forms = System.Windows.Forms;
 
 namespace OpenFun60 {
   public partial class App : Application {
-    Session s; Settings cfg; MainWindow win; Forms.NotifyIcon tray; LiveLight live; EffectRunner fx; BatteryWatch battery; Mutex one; HwndSource hidden; EventWaitHandle show;
+    Session s; Settings cfg; MainWindow win; Forms.NotifyIcon tray; LiveLight live; EffectRunner fx; BatteryWatch battery; AppWatch apps; Mutex one; HwndSource hidden; EventWaitHandle show;
 
     protected override void OnStartup(StartupEventArgs e) {
       base.OnStartup(e);
       bool fake = e.Args.Contains("--fake"), hide = e.Args.Contains("--tray"); int shot = Array.IndexOf(e.Args, "--shots");
-      if (shot >= 0) fake = true;
-      bool first; one = new Mutex(true, "OpenFun60" + (fake ? "-demo" : ""), out first); bool created;
-      show = new EventWaitHandle(false, EventResetMode.AutoReset, "OpenFun60-show" + (fake ? "-demo" : ""), out created);
-      var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "OpenFun60-quit" + (fake ? "-demo" : ""), out created);
+      if (shot >= 0) fake = true; string part = shot >= 0 && shot + 2 < e.Args.Length ? e.Args[shot + 2] : null, demo = fake ? "-demo" + part : ""; // the parts of the check can run side by side, from two folders
+      bool first; one = new Mutex(true, "OpenFun60" + demo, out first); bool created;
+      show = new EventWaitHandle(false, EventResetMode.AutoReset, "OpenFun60-show" + demo, out created);
+      var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "OpenFun60-quit" + demo, out created);
       if (!first && OlderRunning()) {
         // Closing the window only hides the app in the tray, so after an update the old version may still be there. The new one takes its place.
         quit.Set(); try { first = one.WaitOne(8000); } catch (AbandonedMutexException) { first = true; }
@@ -30,7 +30,7 @@ namespace OpenFun60 {
       live = new LiveLight(b => { var k = s.Kb; if (k == null || s.Busy) return; try { if (b.Length == 3) k.ScreenColor(LedColor.ToLed(b[0]), LedColor.ToLed(b[1]), LedColor.ToLed(b[2])); else k.Levels(b); } catch (DeviceException) { } });
       s.Changed += () => { var d = s.Dev; int fx = s.Connected && !s.Busy && d.Has("led") ? d["led"][0] : s.Busy ? -1 : 0; if (fx >= 0) { int was = live.Mode; live.Set(fx == 21 ? 1 : fx == 20 || fx == 22 ? 2 : 0); if (was != live.Mode) Background(win == null || !win.IsActive); } if (tray != null) tray.Text = !s.Connected ? "OpenFun60: keyboard not connected" : "OpenFun60: " + ProfileNames.Say(s.Active) + (s.Percent >= 0 ? ", battery " + s.Percent + "%" + (s.Charging == 1 ? " (charging)" : "") : ""); };
       fx = new EffectRunner(s); battery = new BatteryWatch(s, cfg, fx); fx.Changed += () => Background(win == null || !win.IsActive);
-      if (shot >= 0) { Shots.Run(s, cfg, e.Args[shot + 1]); return; }
+      if (shot >= 0) { Shots.Run(s, cfg, e.Args[shot + 1], part); return; }
 
       tray = new Forms.NotifyIcon { Text = "OpenFun60", Visible = true, Icon = new System.Drawing.Icon(GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream, 16, 16) };
       tray.MouseClick += (o, m) => { if (m.Button == Forms.MouseButtons.Left) Open(); };
@@ -47,7 +47,7 @@ namespace OpenFun60 {
       hidden.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => { if (msg == 0x219) { later.Stop(); later.Start(); } else if (msg == 0x312) LoadByShortcut(w.ToInt32()); return IntPtr.Zero; }); s.Changed += Hotkeys;
       ThreadPool.RegisterWaitForSingleObject(show, (o, t) => Dispatcher.BeginInvoke((Action)Open), null, -1, false);
       s.Changed += () => { if (win == null && !s.Busy && s.Connected && !trimmed) Trim(); };
-      Background(true); s.Start(); if (!hide) Open();
+      apps = new AppWatch(s, true); Background(true); s.Start(); if (!hide) Open();
     }
     // Shortcuts of profiles on the PC: the keyboard sends a combination nothing else uses, and the profile is loaded.
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr w, int id, uint mods, uint vk); [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr w, int id);
@@ -65,7 +65,7 @@ namespace OpenFun60 {
     }
     void Open() {
       if (win == null) {
-        win = new MainWindow(s, cfg, live, fx, battery);
+        win = new MainWindow(s, cfg, live, fx, battery, apps);
         win.Closing += (o, e) => { if (!win.CanClose()) { e.Cancel = true; } };
         win.Activated += (o, e) => Background(false); win.Deactivated += (o, e) => Background(true); win.Closed += (o, e) => { win = null; Background(true); if (!cfg.CloseToTray) Quit(); else Trim(); };
       }
@@ -82,6 +82,6 @@ namespace OpenFun60 {
     [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr p, uint c);
     void Trim() { trimmed = true; var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; t.Tick += (o, e) => { t.Stop(); if (win != null) return; GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle); }; t.Start(); }
     [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr p);
-    void Quit() { if (tray == null) { Shutdown(); return; } if (win != null) { cfg.CloseToTray = true; if (!win.CanClose()) return; } battery.Close(); fx.Dispose(); live.Dispose(); tray.Visible = false; tray.Dispose(); if (s.Kb != null) s.Kb.Dispose(); Shutdown(); }
+    void Quit() { if (tray == null) { Shutdown(); return; } if (win != null) { cfg.CloseToTray = true; if (!win.CanClose()) return; } apps.Close(); battery.Close(); fx.Dispose(); live.Dispose(); tray.Visible = false; tray.Dispose(); if (s.Kb != null) s.Kb.Dispose(); Shutdown(); }
   }
 }

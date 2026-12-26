@@ -16,7 +16,7 @@ OpenFun60 configures MonsGeek FUN60 keyboards over USB HID. C# on .NET Framework
 - **Shortcuts are the user's.** Never set, move or remove one as a side effect of something else. Warn before a key loses its job.
 - **Light and sleep timers belong to a profile.** The keyboard has only one set, so whatever changes it must also call `ProfileLights.Set`.
 - **Previews must show what the keyboard really does.** Built-in effects play recordings (`BuiltIn.cs`, `effects.gz`). Draw them with `LightGrid`, which follows the firmware's own rules (see "Drawing live" in `docs/PROTOCOL.md`).
-- Backups, `labels.txt`, `profiles.txt` and macros in the `data` folder are private. Never commit them.
+- Backups, `labels.txt`, `profiles.txt`, `apps.txt` and macros in the `data` folder are private. Never commit them.
 
 ## Layout
 
@@ -39,6 +39,7 @@ OpenFun60 configures MonsGeek FUN60 keyboards over USB HID. C# on .NET Framework
 | `src/Core/Places.cs` | Order of the profile list, nothing else |
 | `src/Core/ProfileLights.cs` | Light and sleep timers per profile |
 | `src/Core/BatteryLog.cs`, `src/App/BatteryWatch.cs`, `BatteryPage.cs` | Battery log: runs and estimates; recording; page with the chart. Must never cause radio traffic or save which keys were pressed |
+| `src/Core/AppRules.cs`, `src/App/AppWatch.cs`, `AppsCard.cs` | Profiles for games and apps: the user's list; watching and switching; its settings. Never add programs unasked, and never override a switch made by hand |
 | `src/App` | Window, tray icon, and running the effects (`EffectRunner.cs`) |
 | `mcp` | MCP server: `Program.cs` protocol, `Tools.cs` tools |
 
@@ -48,7 +49,7 @@ OpenFun60 configures MonsGeek FUN60 keyboards over USB HID. C# on .NET Framework
     dotnet build mcp -c Release -o dist
 
 - `dist/OpenFun60.exe --fake` runs the app with a simulated keyboard. Add `--model 2306` to simulate another model.
-- `dist/OpenFun60.exe --shots <folder>` opens every page in demo mode, saves pictures, and writes `result.txt`. Expect `apply=True pending=0 error= lost=1 afterRestore=0 remapBack=True`. It also goes through the studio and writes `studio.txt`; no line may start with FAIL.
+- `dist/OpenFun60.exe --shots <folder>` opens every page in demo mode, saves pictures, and writes `result.txt`. Expect `apply=True pending=0 error= lost=1 afterRestore=0 remapBack=True`. It also goes through the studio and writes `studio.txt` and `apps.txt`; no line may start with FAIL. To save time, copy the program to two folders and run `--shots <folder> pages` and `--shots <folder> apps` side by side.
 - `dist/OpenFun60.Mcp.exe --fake --data <empty folder>` runs the MCP server without a keyboard. It speaks JSON-RPC, one message per line.
 
 The app and the MCP server share a lock, the saved state and the backups. Keep it that way, or they overwrite each other's changes.

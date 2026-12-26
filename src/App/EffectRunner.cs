@@ -69,5 +69,6 @@ namespace OpenFun60 {
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput l);
     /// <summary>Time since any keyboard or mouse input. Windows only gives a time here, not which key it was.</summary>
     static int IdleMs() { var l = new LastInput { Size = 8 }; return GetLastInputInfo(ref l) ? Environment.TickCount - l.Time : 0; }
+    public static bool UsedWithin(int ms) { return IdleMs() < ms; }
   }
 }

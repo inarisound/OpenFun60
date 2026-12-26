@@ -46,6 +46,7 @@ Press a key and it lights up on screen, with what it does. This includes Fn, rem
 - Lighting effects, per-key colours, lights that follow music or the screen
 - FX library with previews of all 20 built-in effects, taken from what the firmware really draws. Search, preview on hover, use with one click. Every effect keeps its own colour
 - Studio for your own effects: draw animations frame by frame on the on-screen keyboard, any key in any colour (timeline, undo, blend, show previous frame), or still pictures. Choose when they play: always, while typing, on a key press, around the key, or walking to it
+- **Switches profile with your games and apps**, if you want: choose a profile for each program, or one for everything that fills the screen. It switches back when you close it. See [Profiles for games and apps](#profiles-for-games-and-apps)
 - Works by USB cable and through the 2.4 GHz dongle
 - Automatic backups, and optional restore when settings go missing
 - Shows the keys you press, including Fn, and what they do
@@ -125,6 +126,19 @@ For the first one, this is what the server reports back to the agent (from the s
     - Fn+D (Windows): Disabled -> Right
 
 It can preview changes, checks and backs up every write, and shares backups with the app. It can't reset, calibrate or flash the keyboard. Macros can be read by any program, so never put passwords in them.
+
+## Profiles for games and apps
+
+Under **Settings**, or with the dots next to a profile in the list:
+
+1. Start the game, click **Add a game or app**, choose it and the profile it should get.
+2. That profile is on while the game is open. About three seconds after it closes, you are back on the one you had before, or on a fixed one if you choose it under **When it closes, go back to**.
+
+- The list starts empty, and nothing switches until you add something. Only file names of programs are saved, on your PC.
+- **Any other program that fills the screen** can get a profile too. Fullscreen videos count as well. To leave a program out, add it to the list and choose **Don't switch**.
+- If you switch by hand while a game is open, that stays.
+- A profile that is on the PC works too. It then takes the place of the lowest of the four on the keyboard, which moves to the PC, so the first switch takes a few seconds.
+- OpenFun60 has to keep running (the tray is enough). It waits while you have unsaved changes, and while the keyboard is asleep until you press a key.
 
 ## Good to know
 

@@ -18,7 +18,8 @@ namespace OpenFun60 {
     readonly Button save, discard, pick; readonly TextBlock empty = T("", 15); readonly Grid work = new Grid(); readonly List<RadioButton> navs = new List<RadioButton>();
     public string Page = "Keys"; int layer; Snap builtFor; int builtProfile = -1; bool vendor; readonly DispatcherTimer vendorTimer, liveTimer, fxTimer; bool liveOn, liveBusy; int[] travel; bool calibrating;
 
-    public MainWindow(Session s, Settings cfg, LiveLight live, EffectRunner fx, BatteryWatch battery) {
+    public MainWindow(Session s, Settings cfg, LiveLight live, EffectRunner fx, BatteryWatch battery, AppWatch apps) {
+      Apps = apps; Action ac = () => { if (Page == "Settings") builtFor = null; Refresh(); }; apps.Changed += ac; Closed += (o, e) => apps.Changed -= ac;
       Battery = battery; Action bat = () => { if (Page == "Battery") { builtFor = null; Refresh(); } }; battery.Changed += bat; Closed += (o, e) => battery.Changed -= bat;
       this.fx = fx; this.s = s; this.cfg = cfg; this.live = live;
       Title = "OpenFun60"; Width = 1120; Height = 820; MinWidth = 1030; MinHeight = 640; Background = R("Bg"); Foreground = R("Text"); FontFamily = new FontFamily("Segoe UI"); FontSize = 13; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;

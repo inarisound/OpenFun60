@@ -52,7 +52,7 @@ namespace OpenFun60 {
       name = Clean(name); if (Names().Count >= Most) throw new ArgumentException("There is room for " + Most + " profiles. Delete one first."); var src = all; if (from == Start.Factory) { src = all.Clone(); Edit.FactoryProfile(src, copyOf); }
       ProfileLights.Begin(all); var r = Pack(src, copyOf, ProfileLights.Load()[copyOf]); if (from == Start.BatterySaver) SaveBattery(r); Extras(r, from == Start.Copy ? LiveEffect.LoadAll()[copyOf] : new LiveEffect()); r.Save(FileOf(name)); return name;
     }
-    public static void Rename(string old, string name) { name = Clean(name, old); if (name == old) return; string a = FileOf(old), b = FileOf(name), t = a + ".rename"; File.Move(a, t); File.Move(t, b); }
+    public static void Rename(string old, string name) { name = Clean(name, old); if (name == old) return; string a = FileOf(old), b = FileOf(name), t = a + ".rename"; File.Move(a, t); File.Move(t, b); AppRules.Renamed(old, name); }
     /// <summary>Deletes a profile that isn't on the keyboard. A copy goes to the backups folder, in case it was a mistake.</summary>
     public static void Delete(string name) { string f = FileOf(name), d = Path.Combine(Store.Data, "backups", "deleted profiles"); Directory.CreateDirectory(d); string to = Path.Combine(d, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Path.GetFileName(f)); if (File.Exists(to)) File.Delete(to); File.Move(f, to); }
 
@@ -62,14 +62,14 @@ namespace OpenFun60 {
     /// </summary>
     public static void Swap(Keyboard k, Snap known, string name, int place, Action<string, double> progress, bool select = true) {
       name = Find(name); if (name == null) throw new ArgumentException("There is no such profile on this PC."); var item = Read(name); if (item.ModelId != k.Id) throw new DeviceException("This profile is from a different keyboard model."); ProfileLights.Begin(known);
-      var fx = LiveEffect.LoadAll(); var lights = ProfileLights.Load(); string oldName = ProfileNames.Has(place) ? ProfileNames.Plain(place) : Free("My profile");
+      var fx = LiveEffect.LoadAll(); var lights = ProfileLights.Load(); bool hadNone = !ProfileNames.Has(place); string oldName = !hadNone ? ProfileNames.Plain(place) : Free("My profile");
       var leaving = Shortcuts.Of(known, place); var coming = Shortcuts.Of(known, name); var old = Pack(known, place, lights[place]); old["#fn"] = leaving.Select(x => (byte)x).ToArray(); Extras(old, fx[place]); old.Save(FileOf(oldName));
       var want = known.Clone(); var from = Parts(0).ToList(); var to = Parts(place).ToList(); for (int i = 0; i < from.Count; i++) if (item.Has(from[i])) want[to[i]] = (byte[])item[from[i]].Clone(); var keys = want.Diff(known).Where(to.Contains).ToList();
       try { if (keys.Count > 0) k.Apply(want, keys, progress); if (select) k.SwitchProfile(place); }
       catch (Exception) { try { k.Apply(known, keys, null); File.Delete(FileOf(oldName)); } catch (Exception) { /* the copy here stays, so nothing is lost */ } throw; }
       foreach (var x in keys) known[x] = (byte[])want[x].Clone(); known["profile"] = new[] { (byte)(select ? place : k.ActiveProfile()) }; Took(name, oldName);
       ProfileNames.Set(place, name); fx[place] = item.Has("#effect") ? LiveEffect.FromText(Encoding.UTF8.GetString(item["#effect"])) : new LiveEffect(); LiveEffect.SaveAll(fx); if (item.Has("led") && item.Has("ledon")) { if (!item.Has("sleep") && known.Has("sleep")) item["sleep"] = (byte[])known["sleep"].Clone(); ProfileLights.Set(place, item); }
-      File.Delete(FileOf(name)); try { Shortcuts.Follow(k, known, place, leaving, coming); } catch (DeviceException) { /* the profiles are in place; the list shows which shortcuts really work */ }
+      File.Delete(FileOf(name)); if (hadNone) AppRules.Renamed("Profile " + (place + 1), oldName); try { Shortcuts.Follow(k, known, place, leaving, coming); } catch (DeviceException) { /* the profiles are in place; the list shows which shortcuts really work */ }
     }
     static string Free(string name) { for (int n = 1; ; n++) { string t = n == 1 ? name : name + " " + n; if (Find(t) == null && !Enumerable.Range(0, 4).Any(p => ProfileNames.Is(p, t))) return t; } }
   }

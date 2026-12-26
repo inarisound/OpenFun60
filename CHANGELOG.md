@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+### New
+
+- **Profiles for games and apps**: the keyboard switches to a profile while a program of your choice is open, and back when it closes, to the one from before or a fixed one. The list starts empty.
+- Optional: one profile for every program that fills the screen, with exceptions.
+- MCP: `set_app_profile`; `keyboard_status` shows the list.
+
 ## 1.2.1
 
 ### New
